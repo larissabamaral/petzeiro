@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "saude-pet",
-    "slug": "saude-pet",
+    "name": "Petzeiro",
+    "slug": "petzeiro",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/favicon.png",
@@ -17,7 +17,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.laribamaral.saudepet"
+      "package": "com.laribamaral.petzeiro"
     },
     "web": {
       "favicon": "./assets/favicon.png"

@@ -19,7 +19,7 @@ export default function App() {
   const [senha, setSenha] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [erro, setErro] = useState('');
-
+  
   function entrar() {
     if (!email.trim() || !senha) {
       setErro('Preencha seu e-mail e sua senha.');
@@ -75,7 +75,7 @@ export default function App() {
           <TextInput
             style={styles.input}
             placeholder="seuemail@exemplo.com"
-            placeholderTextColor="#999999"
+            placeholderTextColor={cores.textoSecundario}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
@@ -91,7 +91,7 @@ export default function App() {
             <TextInput
               style={styles.senhaInput}
               placeholder="Digite sua senha"
-              placeholderTextColor="#999999"
+              placeholderTextColor={cores.textoSecundario}
               secureTextEntry={!mostrarSenha}
               autoComplete="current-password"
               value={senha}
@@ -162,10 +162,22 @@ export default function App() {
   );
 }
 
+const cores = {
+  primaria: '#7566AF',
+  secundaria: '#A89CD6',
+  lilasClaro: '#ECE9FC',
+  fundo: '#F9F9FA',
+  branco: '#FFFFFF',
+  texto: '#1C2340',
+  textoSecundario: '#62677D',
+  borda: '#D8D3EC',
+  erro: '#C65F6A',
+};
+
 const styles = StyleSheet.create({
   tela: {
     flex: 1,
-    backgroundColor: '#F4F8F5',
+    backgroundColor: cores.fundo,
   },
 
   container: {
@@ -180,17 +192,6 @@ const styles = StyleSheet.create({
     maxWidth: 420,
   },
 
-  logoContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: '#E2F0E7',
-    alignSelf: 'center',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-
   logo: {
     fontSize: 38,
   },
@@ -198,13 +199,13 @@ const styles = StyleSheet.create({
   nomeApp: {
     fontSize: 36,
     fontWeight: 'bold',
-    color: '#25694F',
+    color: cores.primaria,
     textAlign: 'center',
   },
 
   slogan: {
     fontSize: 14,
-    color: '#6B8073',
+    color: cores.textoSecundario,
     textAlign: 'center',
     marginTop: 8,
     marginBottom: 40,
@@ -213,40 +214,40 @@ const styles = StyleSheet.create({
   titulo: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#253D31',
+    color: cores.texto,
     marginBottom: 8,
   },
 
   subtitulo: {
     fontSize: 14,
-    color: '#708076',
+    color: cores.textoSecundario,
     marginBottom: 28,
   },
 
   label: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#344D3E',
+    color: cores.texto,
     marginBottom: 8,
   },
 
   input: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: cores.branco,
     borderWidth: 1,
-    borderColor: '#D1DDD5',
+    borderColor: cores.borda,
     borderRadius: 12,
     padding: 15,
     fontSize: 16,
-    color: '#253D31',
+    color: cores.texto,
     marginBottom: 20,
   },
 
   senhaContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: cores.branco,
     borderWidth: 1,
-    borderColor: '#D1DDD5',
+    borderColor: cores.borda,
     borderRadius: 12,
   },
 
@@ -254,23 +255,23 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 15,
     fontSize: 16,
-    color: '#253D31',
+    color: cores.texto,
   },
 
   mostrarSenha: {
-    color: '#25694F',
+    color: cores.primaria,
     fontWeight: '600',
     paddingHorizontal: 14,
   },
 
   erro: {
-    color: '#B42318',
+    color: cores.erro,
     fontSize: 13,
     marginTop: 10,
   },
 
   esqueceuSenha: {
-    color: '#25694F',
+    color: cores.primaria,
     fontSize: 14,
     fontWeight: '600',
     textAlign: 'right',
@@ -279,14 +280,14 @@ const styles = StyleSheet.create({
   },
 
   botaoEntrar: {
-    backgroundColor: '#25694F',
+    backgroundColor: cores.primaria,
     borderRadius: 12,
     padding: 17,
     alignItems: 'center',
   },
 
   textoBotao: {
-    color: '#FFFFFF',
+    color: cores.branco,
     fontSize: 16,
     fontWeight: 'bold',
   },
@@ -300,12 +301,12 @@ const styles = StyleSheet.create({
   },
 
   textoRodape: {
-    color: '#708076',
+    color: cores.textoSecundario,
     fontSize: 14,
   },
 
   linkCadastro: {
-    color: '#25694F',
+    color: cores.primaria,
     fontSize: 14,
     fontWeight: 'bold',
   },
