@@ -15,12 +15,34 @@ import {
 } from 'react-native';
 
 export default function App() {
+  const [tela, setTela] = useState<'login' | 'cadastro'>('login');
+
+  const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
+  const [confirmarSenha, setConfirmarSenha] = useState('');
+
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [erro, setErro] = useState('');
-  
-  function entrar() {
+  const [sucesso, setSucesso] = useState('');
+  const [carregando, setCarregando] = useState(false);
+
+  const apiUrl = process.env.EXPO_PUBLIC_API_URL;
+
+  // Alternar entre as telas de login e cadastro
+  function alternarTela() {
+    setTela(tela === 'login' ? 'cadastro' : 'login');
+    setErro('');
+    setSucesso('');
+    setSenha('');
+    setConfirmarSenha('');
+  }
+
+  // LOGIN
+  async function entrar() {
+    setErro('');
+    setSucesso('');
+
     if (!email.trim() || !senha) {
       setErro('Preencha seu e-mail e sua senha.');
       return;
@@ -31,12 +53,140 @@ export default function App() {
       return;
     }
 
-    setErro('');
+    if (!apiUrl) {
+      setErro('Endereço da API não configurado.');
+      return;
+    }
 
-    Alert.alert(
-      'Petzeiro',
-      'O login será conectado ao banco de dados em breve.'
-    );
+    setCarregando(true);
+
+    try {
+      const resposta = await fetch(`${apiUrl}/usuarios/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          senha
+        })
+      });
+
+      const dados = await resposta.json();
+
+      if (!resposta.ok) {
+        setErro(dados.mensagem || 'Erro ao realizar login.');
+        return;
+      }
+
+      if (!dados.token || !dados.usuario) {
+        setErro('Resposta de login incompleta.');
+        return;
+      }
+
+      setSucesso(`Bem-vindo(a), ${dados.usuario.nome}!`);
+      setSenha('');
+
+    } catch (erro) {
+      console.error('Erro ao realizar cadastro:', erro);
+
+      const mensagem = erro instanceof Error
+        ? erro.message
+        : String(erro);
+
+      setErro(`Erro técnico no cadastro: ${mensagem}`);
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  // CADASTRO
+  async function cadastrar() {
+    setErro('');
+    setSucesso('');
+
+    if (!nome.trim() || !email.trim() || !senha || !confirmarSenha) {
+      setErro('Preencha todos os campos.');
+      return;
+    }
+
+    if (nome.trim().length < 2 || nome.trim().length > 150) {
+      setErro('O nome deve ter entre 2 e 150 caracteres.');
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setErro('Informe um e-mail válido.');
+      return;
+    }
+
+    if (senha.length < 8) {
+      setErro('A senha deve ter pelo menos 8 caracteres.');
+      return;
+    }
+
+    if (senha !== confirmarSenha) {
+      setErro('As senhas não coincidem.');
+      return;
+    }
+
+    if (!apiUrl) {
+      setErro('Endereço da API não configurado.');
+      return;
+    }
+
+    setCarregando(true);
+
+    try {
+      const resposta = await fetch(`${apiUrl}/usuarios`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          nome: nome.trim(),
+          email: email.trim().toLowerCase(),
+          senha
+        })
+      });
+
+      const texto = await resposta.text();
+
+      console.log('Status do cadastro:', resposta.status);
+      console.log('Resposta do servidor:', texto.slice(0, 500));
+
+      let dados;
+
+      try {
+        dados = JSON.parse(texto);
+      } catch {
+        setErro(
+          `O servidor respondeu HTTP ${resposta.status}, ` +
+          `mas não retornou JSON. Resposta: ${texto.slice(0, 150)}`
+        );
+        return;
+      }
+      // const dados = await resposta.json();
+
+      if (!resposta.ok) {
+        setErro(dados.mensagem || 'Erro ao realizar cadastro.');
+        return;
+      }
+
+      // Cadastro realizado: voltar ao login
+      setNome('');
+      setSenha('');
+      setConfirmarSenha('');
+      setTela('login');
+
+      setSucesso('Conta criada com sucesso! Faça seu login.');
+
+    } catch (erro) {
+      console.error('Erro ao realizar cadastro:', erro);
+      setErro('Não foi possível conectar ao servidor.');
+    } finally {
+      setCarregando(false);
+    }
   }
 
   return (
@@ -63,13 +213,36 @@ export default function App() {
           </Text>
 
           {/* Cabeçalho */}
-          <Text style={styles.titulo}>Bem-vindo de volta!</Text>
-
-          <Text style={styles.subtitulo}>
-            Entre para acompanhar a saúde dos seus pets.
+          <Text style={styles.titulo}>
+            {tela === 'login'
+              ? 'Bem-vindo de volta!'
+              : 'Crie sua conta'}
           </Text>
 
-          {/* Campo de e-mail */}
+          <Text style={styles.subtitulo}>
+            {tela === 'login'
+              ? 'Entre para acompanhar a saúde dos seus pets.'
+              : 'Cadastre-se para começar a cuidar dos seus pets.'}
+          </Text>
+
+          {/* Nome: apenas no cadastro */}
+          {tela === 'cadastro' && (
+            <>
+              <Text style={styles.label}>Nome completo</Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Digite seu nome"
+                placeholderTextColor={cores.textoSecundario}
+                value={nome}
+                onChangeText={setNome}
+                autoCapitalize="words"
+                autoComplete="name"
+              />
+            </>
+          )}
+
+          {/* E-mail */}
           <Text style={styles.label}>E-mail</Text>
 
           <TextInput
@@ -84,7 +257,7 @@ export default function App() {
             onChangeText={setEmail}
           />
 
-          {/* Campo de senha */}
+          {/* Senha */}
           <Text style={styles.label}>Senha</Text>
 
           <View style={styles.senhaContainer}>
@@ -93,7 +266,11 @@ export default function App() {
               placeholder="Digite sua senha"
               placeholderTextColor={cores.textoSecundario}
               secureTextEntry={!mostrarSenha}
-              autoComplete="current-password"
+              autoComplete={
+                tela === 'login'
+                  ? 'current-password'
+                  : 'new-password'
+              }
               value={senha}
               onChangeText={setSenha}
             />
@@ -107,51 +284,85 @@ export default function App() {
             </Pressable>
           </View>
 
-          {/* Mensagem de validação */}
+          {/* Confirmar senha: apenas no cadastro */}
+          {tela === 'cadastro' && (
+            <>
+              <Text style={[styles.label, { marginTop: 20 }]}>
+                Confirmar senha
+              </Text>
+
+              <TextInput
+                style={styles.input}
+                placeholder="Digite sua senha novamente"
+                placeholderTextColor={cores.textoSecundario}
+                secureTextEntry={!mostrarSenha}
+                autoComplete="new-password"
+                value={confirmarSenha}
+                onChangeText={setConfirmarSenha}
+              />
+            </>
+          )}
+
+          {/* Mensagens */}
           {erro !== '' && (
             <Text style={styles.erro}>{erro}</Text>
           )}
 
-          {/* Recuperação de senha */}
-          <Pressable
-            onPress={() =>
-              Alert.alert(
-                'Recuperar senha',
-                'Funcionalidade em desenvolvimento.'
-              )
-            }
-          >
-            <Text style={styles.esqueceuSenha}>
-              Esqueceu sua senha?
-            </Text>
-          </Pressable>
+          {sucesso !== '' && (
+            <Text style={styles.sucesso}>{sucesso}</Text>
+          )}
 
-          {/* Botão entrar */}
-          <Pressable
-            style={styles.botaoEntrar}
-            onPress={entrar}
-          >
-            <Text style={styles.textoBotao}>
-              Entrar
-            </Text>
-          </Pressable>
-
-          {/* Cadastro */}
-          <View style={styles.rodape}>
-            <Text style={styles.textoRodape}>
-              Ainda não tem conta?
-            </Text>
-
+          {/* Recuperação de senha: apenas no login */}
+          {tela === 'login' && (
             <Pressable
               onPress={() =>
                 Alert.alert(
-                  'Cadastro',
-                  'A tela de cadastro será desenvolvida na próxima etapa.'
+                  'Recuperar senha',
+                  'Funcionalidade em desenvolvimento.'
                 )
               }
             >
+              <Text style={styles.esqueceuSenha}>
+                Esqueceu sua senha?
+              </Text>
+            </Pressable>
+          )}
+
+          {/* Botão principal */}
+          <Pressable
+            style={[
+              styles.botaoEntrar,
+              carregando && styles.botaoDesabilitado,
+              tela === 'cadastro' && { marginTop: 24 }
+            ]}
+            onPress={tela === 'login' ? entrar : cadastrar}
+            disabled={carregando}
+          >
+            <Text style={styles.textoBotao}>
+              {carregando
+                ? 'Aguarde...'
+                : tela === 'login'
+                  ? 'Entrar'
+                  : 'Criar conta'}
+            </Text>
+          </Pressable>
+
+          {/* Alternar telas */}
+          <View style={styles.rodape}>
+            <Text style={styles.textoRodape}>
+              {tela === 'login'
+                ? 'Ainda não tem conta?'
+                : 'Já tem uma conta?'}
+            </Text>
+
+            <Pressable
+              onPress={alternarTela}
+              disabled={carregando}
+            >
               <Text style={styles.linkCadastro}>
-                Cadastre-se
+                {tela === 'login'
+                  ? 'Cadastre-se'
+                  : 'Entrar'}
               </Text>
             </Pressable>
           </View>
@@ -175,6 +386,14 @@ const cores = {
 };
 
 const styles = StyleSheet.create({
+
+  sucesso: {
+    color: cores.primaria,
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: 10,
+  },
+
   tela: {
     flex: 1,
     backgroundColor: cores.fundo,
@@ -317,4 +536,8 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     marginBottom: 16,
   },
+
+  botaoDesabilitado: {
+    opacity: 0.6,
+  }
 });

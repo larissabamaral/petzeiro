@@ -5,7 +5,7 @@ import { pool, jwtSecret } from '../config.js';
 
 const router = Router();
 
-router.post('/usuarios', async (req, res) => {
+router.post('/', async (req, res) => {
     const { nome, email, senha } = req.body ?? {};
 
     // Verificar se os campos foram enviados
