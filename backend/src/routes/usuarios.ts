@@ -139,4 +139,68 @@ router.post('/login', async (req, res) => {
 
 });
 
+router.get('/me', async (req, res) => {
+  const autorizacao = req.headers.authorization;
+
+  const token = autorizacao?.startsWith('Bearer ')
+    ? autorizacao.slice(7)
+    : null;
+
+  if (!token) {
+    return res.status(401).json({
+      mensagem: 'Token não informado.'
+    });
+  }
+
+  let idUsuario: number;
+
+  try {
+    const dados = jwt.verify(token, jwtSecret, {
+      algorithms: ['HS256']
+    });
+
+    if (
+      typeof dados === 'string' ||
+      typeof dados.id_usuario !== 'number'
+    ) {
+      return res.status(401).json({
+        mensagem: 'Token inválido.'
+      });
+    }
+
+    idUsuario = dados.id_usuario;
+
+  } catch {
+    return res.status(401).json({
+      mensagem: 'Token inválido ou expirado.'
+    });
+  }
+
+  try {
+    const resultado = await pool.query(
+      `SELECT id_usuario, nome, email
+       FROM usuario
+       WHERE id_usuario = $1`,
+      [idUsuario]
+    );
+
+    if (resultado.rows.length === 0) {
+      return res.status(401).json({
+        mensagem: 'Usuário não encontrado.'
+      });
+    }
+
+    return res.status(200).json({
+      usuario: resultado.rows[0]
+    });
+
+  } catch (erro) {
+    console.error('Erro ao consultar usuário:', erro);
+
+    return res.status(500).json({
+      mensagem: 'Erro interno ao consultar usuário.'
+    });
+  }
+});
+
 export default router;
