@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
+import DashboardScreen from './DashboardScreen';
+import VacinasScreen from './VacinasScreen';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -28,7 +30,7 @@ type Props = {
   onSair: () => void | Promise<void>;
 };
 
-type Aba = 'lista' | 'cadastro' | 'mais';
+type Aba = 'lista' | 'dashboard' | 'vacinas' | 'cadastro' | 'mais';
 const lilas = '#7566AF';
 const lilasClaro = '#F1EDFA';
 const texto = '#1C2340';
@@ -36,6 +38,7 @@ const cinza = '#62677D';
 
 export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: Props) {
   const [aba, setAba] = useState<Aba>('lista');
+  const [mostrarNavVacinas, setMostrarNavVacinas] = useState(true);
   const [pets, setPets] = useState<Pet[]>([]);
   const [selecionado, setSelecionado] = useState<number | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -159,6 +162,8 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
     }
   }
 
+  const petSelecionado = pets.find(pet => pet.id_pet === selecionado);
+
   function mudarAba(destino: Aba) {
     setErro('');
     setAviso('');
@@ -201,7 +206,7 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
                   style={[styles.petCard, selecionado === pet.id_pet && styles.petCardAtivo]}
                   onPress={() => {
                     setSelecionado(pet.id_pet);
-                    setAviso(`${pet.nome} selecionado! O dashboard será nossa próxima tela.`);
+                    mudarAba('dashboard');
                   }}
                 >
                   <View style={styles.avatar}><Ionicons name="paw" size={27} color={lilas} /></View>
@@ -220,6 +225,21 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
               <Text style={styles.botaoRoxoTexto}>+ Adicionar pet</Text>
             </Pressable>
           </>
+        ) : aba === 'dashboard' && petSelecionado ? (
+          <DashboardScreen
+            pet={petSelecionado}
+            usuarioNome={usuarioNome}
+            onAbrirVacinas={() => mudarAba('vacinas')}
+          />
+        ) : aba === 'vacinas' && petSelecionado ? (
+          <VacinasScreen
+            idPet={petSelecionado.id_pet}
+            nomePet={petSelecionado.nome}
+            token={token}
+            apiUrl={apiUrl}
+            onVoltar={() => mudarAba('dashboard')}
+            onMostrarNavegacao={setMostrarNavVacinas}
+          />
         ) : aba === 'cadastro' ? (
           <>
             <View style={styles.cabecalhoVoltar}>
@@ -265,6 +285,10 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
               <Text style={styles.titulo}>Mais opções</Text>
             </View>
             <Text style={styles.mensagem}>Conta conectada: {usuarioNome}</Text>
+            <Pressable style={styles.petCard} onPress={() => mudarAba('lista')}>
+              <Ionicons name="paw-outline" size={23} color={lilas} />
+              <Text style={styles.petNome}>Meus pets</Text>
+            </Pressable>
             <Pressable style={styles.petCard} onPress={() => void onSair()}>
               <Ionicons name="log-out-outline" size={23} color={lilas} />
               <Text style={styles.petNome}>Sair da conta</Text>
@@ -273,10 +297,11 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
         )}
       </ScrollView>
 
+      {(aba !== 'vacinas' || mostrarNavVacinas) && (
       <View style={styles.navegacao}>
-        <Pressable style={styles.navItem} onPress={() => mudarAba('lista')}>
-          <Ionicons name="home" size={22} color={aba === 'lista' ? lilas : cinza} />
-          <Text style={[styles.navTexto, aba === 'lista' && styles.navAtivo]}>Início</Text>
+        <Pressable style={styles.navItem} onPress={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}>
+          <Ionicons name="home" size={22} color={aba === 'lista' || aba === 'dashboard' ? lilas : cinza} />
+          <Text style={[styles.navTexto, (aba === 'lista' || aba === 'dashboard') && styles.navAtivo]}>Início</Text>
         </Pressable>
         <Pressable style={styles.navItem} onPress={() => { mudarAba('lista'); setAviso('Agenda será implementada em seguida.'); }}>
           <Ionicons name="calendar-outline" size={22} color={cinza} />
@@ -294,6 +319,7 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
           <Text style={[styles.navTexto, aba === 'mais' && styles.navAtivo]}>Mais</Text>
         </Pressable>
       </View>
+      )}
     </KeyboardAvoidingView>
   );
 }

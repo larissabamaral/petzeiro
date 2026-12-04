@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { pool, jwtSecret } from '../config.js';
+import vacinasRoutes from './vacinas.js';
 
 const router = Router();
 
@@ -182,5 +183,7 @@ router.post('/', async (req, res) => {
     });
   }
 });
+
+router.use('/:idPet/vacinas', vacinasRoutes);
 
 export default router;
