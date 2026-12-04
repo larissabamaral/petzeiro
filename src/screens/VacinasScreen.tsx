@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import {
   Alert, Platform, Pressable, StyleSheet, Switch,
   Text, TextInput, View,
@@ -36,6 +37,26 @@ function paraBR(valor: string | null): string {
   return `${dia}/${mes}/${ano}`;
 }
 
+// Aplica a máscara enquanto a pessoa digita, inclusive ao colar uma data.
+function mascararData(valor: string): string {
+  const numeros = valor.replace(/\D/g, '').slice(0, 8);
+  if (numeros.length <= 2) return numeros;
+  if (numeros.length <= 4) return `${numeros.slice(0, 2)}/${numeros.slice(2)}`;
+  return `${numeros.slice(0, 2)}/${numeros.slice(2, 4)}/${numeros.slice(4)}`;
+}
+
+// Evita deslocamentos de dia por fuso horário ao abrir o calendário.
+function dataDoCampo(valor: string): Date {
+  const iso = paraISO(valor);
+  if (!iso) return new Date();
+  const [ano, mes, dia] = iso.split('-').map(Number);
+  return new Date(ano, mes - 1, dia, 12);
+}
+
+function dataEmBR(data: Date): string {
+  return `${String(data.getDate()).padStart(2, '0')}/${String(data.getMonth() + 1).padStart(2, '0')}/${data.getFullYear()}`;
+}
+
 function paraISO(valor: string): string | null | false {
   if (!valor.trim()) return null;
   const correspondencia = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(valor.trim());
@@ -62,6 +83,7 @@ export default function VacinasScreen({ idPet, nomePet, token, apiUrl, onVoltar,
   const [dose, setDose] = useState('');
   const [proximaDose, setProximaDose] = useState('');
   const [observacoes, setObservacoes] = useState('');
+  const [calendarioAberto, setCalendarioAberto] = useState<'aplicacao' | 'proxima' | null>(null);
   const rota = `${apiUrl}/pets/${idPet}/vacinas`;
 
   useEffect(() => {
@@ -97,11 +119,13 @@ export default function VacinasScreen({ idPet, nomePet, token, apiUrl, onVoltar,
   }, [idPet, token, apiUrl]);
 
   function mostrarHistorico() {
+    setCalendarioAberto(null);
     setErro('');
     setTela('historico');
   }
 
   function abrirNova() {
+    setCalendarioAberto(null);
     setAtual(null);
     setNomeVacina('');
     setAplicacao('');
@@ -121,6 +145,7 @@ export default function VacinasScreen({ idPet, nomePet, token, apiUrl, onVoltar,
 
   function abrirEdicao() {
     if (!atual) return;
+    setCalendarioAberto(null);
     setNomeVacina(atual.nome_vacina);
     setAplicacao(paraBR(atual.data_aplicacao));
     setDose(atual.dose ?? '');
@@ -128,6 +153,20 @@ export default function VacinasScreen({ idPet, nomePet, token, apiUrl, onVoltar,
     setObservacoes(atual.observacoes ?? '');
     setErro('');
     setTela('editar');
+  }
+
+  function abrirCalendario(campo: 'aplicacao' | 'proxima') {
+    setCalendarioAberto(campo);
+  }
+
+  function selecionarData(data?: Date) {
+    if (!data || !calendarioAberto) return;
+    const textoData = dataEmBR(data);
+    if (calendarioAberto === 'aplicacao') {
+      setAplicacao(textoData);
+    } else {
+      setProximaDose(textoData);
+    }
   }
 
   async function salvar() {
@@ -301,16 +340,74 @@ export default function VacinasScreen({ idPet, nomePet, token, apiUrl, onVoltar,
           <TextInput style={styles.campo} placeholder="Ex.: Antirrábica" value={nomeVacina} onChangeText={setNomeVacina} maxLength={100} />
           <Text style={styles.label}>Data de aplicação</Text>
           <View style={styles.campoData}>
-            <TextInput style={styles.inputData} placeholder="DD/MM/AAAA" value={aplicacao} onChangeText={setAplicacao} keyboardType="numbers-and-punctuation" maxLength={10} />
-            <Ionicons name="calendar-outline" size={22} color={secundario} />
+            <TextInput
+              style={styles.inputData}
+              placeholder="DD/MM/AAAA"
+              placeholderTextColor={secundario}
+              value={aplicacao}
+              onChangeText={(valor) => setAplicacao(mascararData(valor))}
+              keyboardType="number-pad"
+              maxLength={10}
+              accessibilityLabel="Data de aplicação"
+            />
+            <Pressable
+              onPress={() => abrirCalendario('aplicacao')}
+              accessibilityLabel="Escolher data de aplicação no calendário"
+              hitSlop={10}
+            >
+              <Ionicons name="calendar-outline" size={22} color={secundario} />
+            </Pressable>
           </View>
           <Text style={styles.label}>Dose</Text>
           <TextInput style={styles.campo} placeholder="Ex.: 1ª dose" value={dose} onChangeText={setDose} maxLength={30} />
           <Text style={styles.label}>Data da próxima dose</Text>
           <View style={styles.campoData}>
-            <TextInput style={styles.inputData} placeholder="DD/MM/AAAA (opcional)" value={proximaDose} onChangeText={setProximaDose} keyboardType="numbers-and-punctuation" maxLength={10} />
-            <Ionicons name="calendar-outline" size={22} color={secundario} />
+            <TextInput
+              style={styles.inputData}
+              placeholder="DD/MM/AAAA (opcional)"
+              placeholderTextColor={secundario}
+              value={proximaDose}
+              onChangeText={(valor) => setProximaDose(mascararData(valor))}
+              keyboardType="number-pad"
+              maxLength={10}
+              accessibilityLabel="Data da próxima dose"
+            />
+            <Pressable
+              onPress={() => abrirCalendario('proxima')}
+              accessibilityLabel="Escolher data da próxima dose no calendário"
+              hitSlop={10}
+            >
+              <Ionicons name="calendar-outline" size={22} color={secundario} />
+            </Pressable>
           </View>
+          {calendarioAberto !== null && Platform.OS !== 'web' && (
+            <View style={styles.areaCalendario}>
+              <DateTimePicker
+                value={dataDoCampo(calendarioAberto === 'aplicacao' ? aplicacao : proximaDose)}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'inline' : 'calendar'}
+                locale="pt-BR"
+                maximumDate={calendarioAberto === 'aplicacao' ? new Date() : undefined}
+                minimumDate={calendarioAberto === 'proxima' && paraISO(aplicacao)
+                  ? dataDoCampo(aplicacao)
+                  : undefined}
+                onChange={(evento, dataEscolhida) => {
+                  if (evento.type === 'set') selecionarData(dataEscolhida);
+                  if (Platform.OS === 'android') setCalendarioAberto(null);
+                }}
+              />
+              {Platform.OS === 'ios' && (
+                <Pressable style={styles.fecharCalendario} onPress={() => setCalendarioAberto(null)}>
+                  <Text style={styles.textoFecharCalendario}>Concluir</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+          {Platform.OS === 'web' && calendarioAberto !== null && (
+            <Text style={styles.textoApoioData}>
+              No navegador, digite a data no formato DD/MM/AAAA. No aplicativo Android/iOS, toque no calendário para escolher.
+            </Text>
+          )}
           <Text style={styles.label}>Observações</Text>
           <TextInput style={[styles.campo, styles.campoObs]} placeholder="Informações adicionais" value={observacoes} onChangeText={setObservacoes} multiline maxLength={5000} textAlignVertical="top" />
           <View style={styles.linhaValidacao}>
@@ -364,6 +461,10 @@ const styles = StyleSheet.create({
   campoData: { minHeight: 49, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#DDDDE6', borderRadius: 11, paddingRight: 15 },
   inputData: { flex: 1, minHeight: 48, paddingHorizontal: 13, fontSize: 14, color: texto },
   campoObs: { minHeight: 77, paddingTop: 12 },
+  areaCalendario: { paddingTop: 8, backgroundColor: '#FFFFFF' },
+  fecharCalendario: { alignSelf: 'flex-end', paddingHorizontal: 12, paddingVertical: 8 },
+  textoFecharCalendario: { color: roxo, fontWeight: '700' },
+  textoApoioData: { color: secundario, fontSize: 12, marginTop: 8 },
   linhaValidacao: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 25, marginBottom: 17 },
   textoValidacao: { color: texto, fontWeight: '600', fontSize: 13 },
   validaLegenda: { color: secundario, fontSize: 11, marginTop: 4 },
