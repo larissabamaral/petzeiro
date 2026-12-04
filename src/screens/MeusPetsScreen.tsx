@@ -1,0 +1,336 @@
+import { useEffect, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+
+type Pet = {
+  id_pet: number;
+  nome: string;
+  especie: string;
+  raca: string | null;
+  sexo: 'macho' | 'femea' | 'desconhecido';
+  data_nascimento: string | null;
+};
+
+type Props = {
+  token: string;
+  apiUrl: string;
+  usuarioNome: string;
+  onSair: () => void | Promise<void>;
+};
+
+type Aba = 'lista' | 'cadastro' | 'mais';
+const lilas = '#7566AF';
+const lilasClaro = '#F1EDFA';
+const texto = '#1C2340';
+const cinza = '#62677D';
+
+export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: Props) {
+  const [aba, setAba] = useState<Aba>('lista');
+  const [pets, setPets] = useState<Pet[]>([]);
+  const [selecionado, setSelecionado] = useState<number | null>(null);
+  const [carregando, setCarregando] = useState(true);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
+  const [aviso, setAviso] = useState('');
+  const [nome, setNome] = useState('');
+  const [especie, setEspecie] = useState('Cachorro');
+  const [outraEspecie, setOutraEspecie] = useState('');
+  const [raca, setRaca] = useState('');
+  const [sexo, setSexo] = useState<Pet['sexo']>('desconhecido');
+  const [nascimento, setNascimento] = useState('');
+
+  async function carregarPets() {
+    if (!apiUrl) {
+      setErro('Endereço da API não configurado.');
+      setCarregando(false);
+      return;
+    }
+    setCarregando(true);
+    setErro('');
+    try {
+      const resposta = await fetch(`${apiUrl}/pets`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const dados = await resposta.json();
+      if (!resposta.ok) {
+        setErro(resposta.status === 401
+          ? 'Sua sessão expirou. Saia da conta e entre novamente.'
+          : dados.mensagem ?? `Não foi possível buscar os pets (HTTP ${resposta.status}).`);
+        return;
+      }
+      setPets(Array.isArray(dados.pets) ? dados.pets : []);
+    } catch (falha) {
+      console.error('Erro ao buscar pets:', falha);
+      setErro('Não foi possível carregar seus pets. Verifique a API no Render.');
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  useEffect(() => {
+    void carregarPets();
+  }, [apiUrl, token]);
+
+  function dataISO(valor: string): string | null | false {
+    if (!valor.trim()) return null;
+    const partes = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(valor.trim());
+    if (!partes) return false;
+    const dia = Number(partes[1]);
+    const mes = Number(partes[2]);
+    const ano = Number(partes[3]);
+    const data = new Date(Date.UTC(ano, mes - 1, dia));
+    if (data.getUTCFullYear() !== ano || data.getUTCMonth() !== mes - 1 || data.getUTCDate() !== dia) {
+      return false;
+    }
+    const iso = `${ano.toString().padStart(4, '0')}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+    if (iso > new Date().toISOString().slice(0, 10)) return false;
+    return iso;
+  }
+
+  async function cadastrarPet() {
+    setErro('');
+    setAviso('');
+    const especieFinal = especie === 'Outro' ? outraEspecie.trim() : especie;
+    if (!nome.trim() || !especieFinal) {
+      setErro('Informe o nome e a espécie do animal.');
+      return;
+    }
+    if (nome.trim().length > 100 || especieFinal.length > 30 || raca.trim().length > 100) {
+      setErro('Um dos campos ultrapassou o tamanho permitido.');
+      return;
+    }
+    const nascimentoISO = dataISO(nascimento);
+    if (nascimentoISO === false) {
+      setErro('Informe a data no formato DD/MM/AAAA ou deixe em branco.');
+      return;
+    }
+    setSalvando(true);
+    try {
+      const resposta = await fetch(`${apiUrl}/pets`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          nome: nome.trim(),
+          especie: especieFinal,
+          raca: raca.trim() || null,
+          sexo,
+          data_nascimento: nascimentoISO,
+        }),
+      });
+      const corpo = await resposta.text();
+      let dados: { mensagem?: string; pet?: Pet } = {};
+      try { dados = JSON.parse(corpo); } catch { /* Resposta HTTP não JSON */ }
+      if (!resposta.ok) {
+        setErro(dados.mensagem ?? `Erro ao cadastrar pet (HTTP ${resposta.status}).`);
+        return;
+      }
+      setNome('');
+      setEspecie('Cachorro');
+      setOutraEspecie('');
+      setRaca('');
+      setSexo('desconhecido');
+      setNascimento('');
+      setAba('lista');
+      setAviso('Pet cadastrado com sucesso!');
+      await carregarPets();
+    } catch (falha) {
+      console.error('Erro ao cadastrar pet:', falha);
+      setErro('Não foi possível conectar à API para cadastrar o pet.');
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  function mudarAba(destino: Aba) {
+    setErro('');
+    setAviso('');
+    setAba(destino);
+  }
+
+  return (
+    <KeyboardAvoidingView style={styles.tela} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <StatusBar style="dark" />
+      <ScrollView style={styles.rolagem} contentContainerStyle={styles.conteudo} keyboardShouldPersistTaps="handled">
+        {aba === 'lista' ? (
+          <>
+            <View style={styles.topo}>
+              <View>
+                <Text style={styles.titulo}>Meus pets</Text>
+                <Text style={styles.subtitulo}>Selecione um animal para acompanhar sua saúde.</Text>
+              </View>
+              <Pressable accessibilityLabel="Adicionar pet" onPress={() => mudarAba('cadastro')} style={styles.adicionarCircular}>
+                <Ionicons name="add" size={23} color="#FFFFFF" />
+              </Pressable>
+            </View>
+
+            <View style={styles.resumo}>
+              <Text style={styles.resumoTitulo}>Animais cadastrados</Text>
+              <Text style={styles.resumoNumero}>{pets.length}</Text>
+            </View>
+
+            {carregando ? (
+              <Text style={styles.mensagem}>Carregando seus pets...</Text>
+            ) : pets.length === 0 && !erro ? (
+              <View style={styles.vazio}>
+                <Ionicons name="paw-outline" size={45} color={lilas} />
+                <Text style={styles.vazioTitulo}>Nenhum pet cadastrado</Text>
+                <Text style={styles.mensagem}>Cadastre seu primeiro companheiro para começar.</Text>
+              </View>
+            ) : (
+              pets.map(pet => (
+                <Pressable
+                  key={pet.id_pet}
+                  style={[styles.petCard, selecionado === pet.id_pet && styles.petCardAtivo]}
+                  onPress={() => {
+                    setSelecionado(pet.id_pet);
+                    setAviso(`${pet.nome} selecionado! O dashboard será nossa próxima tela.`);
+                  }}
+                >
+                  <View style={styles.avatar}><Ionicons name="paw" size={27} color={lilas} /></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.petNome}>{pet.nome}</Text>
+                    <Text style={styles.petDescricao}>{pet.especie}{pet.raca ? ` • ${pet.raca}` : ''}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={19} color={cinza} />
+                </Pressable>
+              ))
+            )}
+            {!!aviso && <Text style={styles.sucesso}>{aviso}</Text>}
+            {!!erro && <Text style={styles.erro}>{erro}</Text>}
+            {!!erro && <Pressable onPress={() => void carregarPets()} style={styles.link}><Text style={styles.linkTexto}>Tentar novamente</Text></Pressable>}
+            <Pressable onPress={() => mudarAba('cadastro')} style={styles.botaoRoxo}>
+              <Text style={styles.botaoRoxoTexto}>+ Adicionar pet</Text>
+            </Pressable>
+          </>
+        ) : aba === 'cadastro' ? (
+          <>
+            <View style={styles.cabecalhoVoltar}>
+              <Pressable onPress={() => mudarAba('lista')} accessibilityLabel="Voltar aos meus pets">
+                <Ionicons name="chevron-back" size={27} color={texto} />
+              </Pressable>
+              <Text style={styles.titulo}>Cadastrar Pet</Text>
+            </View>
+            <Text style={styles.subtitulo}>Preencha os dados do seu novo companheiro.</Text>
+            <Text style={styles.label}>Nome *</Text>
+            <TextInput style={styles.campo} value={nome} onChangeText={setNome} placeholder="Ex.: Luna" />
+            <Text style={styles.label}>Espécie *</Text>
+            <View style={styles.opcoes}>
+              {['Cachorro', 'Gato', 'Outro'].map(opcao => (
+                <Pressable key={opcao} onPress={() => setEspecie(opcao)} style={[styles.opcao, especie === opcao && styles.opcaoAtiva]}>
+                  <Text style={[styles.opcaoTexto, especie === opcao && styles.opcaoTextoAtivo]}>{opcao}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {especie === 'Outro' && <TextInput style={styles.campo} value={outraEspecie} onChangeText={setOutraEspecie} placeholder="Qual espécie?" />}
+            <Text style={styles.label}>Raça</Text>
+            <TextInput style={styles.campo} value={raca} onChangeText={setRaca} placeholder="Ex.: Shih Tzu (opcional)" />
+            <Text style={styles.label}>Sexo</Text>
+            <View style={styles.opcoes}>
+              {([['macho', 'Macho'], ['femea', 'Fêmea'], ['desconhecido', 'Não sei']] as const).map(([valor, rotulo]) => (
+                <Pressable key={valor} onPress={() => setSexo(valor)} style={[styles.opcao, sexo === valor && styles.opcaoAtiva]}>
+                  <Text style={[styles.opcaoTexto, sexo === valor && styles.opcaoTextoAtivo]}>{rotulo}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={styles.label}>Data de nascimento</Text>
+            <TextInput style={styles.campo} value={nascimento} onChangeText={setNascimento} placeholder="DD/MM/AAAA (opcional)" keyboardType="numbers-and-punctuation" />
+            <View style={styles.dica}><Text style={styles.dicaTexto}>Você poderá acompanhar vacinas, medicamentos e consultas desse pet.</Text></View>
+            {!!erro && <Text style={styles.erro}>{erro}</Text>}
+            <Pressable style={[styles.botaoRoxo, salvando && { opacity: 0.6 }]} onPress={() => void cadastrarPet()} disabled={salvando}>
+              <Text style={styles.botaoRoxoTexto}>{salvando ? 'Salvando...' : 'Salvar pet'}</Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <View style={styles.cabecalhoVoltar}>
+              <Pressable onPress={() => mudarAba('lista')} accessibilityLabel="Voltar aos meus pets"><Ionicons name="chevron-back" size={27} color={texto} /></Pressable>
+              <Text style={styles.titulo}>Mais opções</Text>
+            </View>
+            <Text style={styles.mensagem}>Conta conectada: {usuarioNome}</Text>
+            <Pressable style={styles.petCard} onPress={() => void onSair()}>
+              <Ionicons name="log-out-outline" size={23} color={lilas} />
+              <Text style={styles.petNome}>Sair da conta</Text>
+            </Pressable>
+          </>
+        )}
+      </ScrollView>
+
+      <View style={styles.navegacao}>
+        <Pressable style={styles.navItem} onPress={() => mudarAba('lista')}>
+          <Ionicons name="home" size={22} color={aba === 'lista' ? lilas : cinza} />
+          <Text style={[styles.navTexto, aba === 'lista' && styles.navAtivo]}>Início</Text>
+        </Pressable>
+        <Pressable style={styles.navItem} onPress={() => { mudarAba('lista'); setAviso('Agenda será implementada em seguida.'); }}>
+          <Ionicons name="calendar-outline" size={22} color={cinza} />
+          <Text style={styles.navTexto}>Agenda</Text>
+        </Pressable>
+        <Pressable style={styles.navMais} accessibilityLabel="Adicionar pet" onPress={() => mudarAba('cadastro')}>
+          <Ionicons name="add" size={28} color="#FFFFFF" />
+        </Pressable>
+        <Pressable style={styles.navItem} onPress={() => { mudarAba('lista'); setAviso('Lembretes serão implementados posteriormente.'); }}>
+          <Ionicons name="notifications-outline" size={22} color={cinza} />
+          <Text style={styles.navTexto}>Lembretes</Text>
+        </Pressable>
+        <Pressable style={styles.navItem} onPress={() => mudarAba('mais')}>
+          <Ionicons name="menu-outline" size={22} color={aba === 'mais' ? lilas : cinza} />
+          <Text style={[styles.navTexto, aba === 'mais' && styles.navAtivo]}>Mais</Text>
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  tela: { flex: 1, backgroundColor: '#FFFFFF' },
+  rolagem: { flex: 1 },
+  conteudo: { paddingHorizontal: 22, paddingTop: 42, paddingBottom: 35 },
+  topo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  titulo: { color: texto, fontSize: 24, fontWeight: '700' },
+  subtitulo: { color: cinza, fontSize: 13, marginTop: 7, marginBottom: 22 },
+  adicionarCircular: { backgroundColor: lilas, width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  resumo: { backgroundColor: lilasClaro, borderRadius: 12, padding: 16, marginBottom: 17 },
+  resumoTitulo: { color: cinza, fontSize: 12 },
+  resumoNumero: { color: lilas, fontWeight: '700', fontSize: 30, marginTop: 4 },
+  vazio: { alignItems: 'center', gap: 9, paddingVertical: 28 },
+  vazioTitulo: { color: texto, fontWeight: '700', fontSize: 16 },
+  mensagem: { color: cinza, fontSize: 13, lineHeight: 19, marginTop: 8 },
+  petCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E6E2EF', borderRadius: 12, padding: 13, marginBottom: 11 },
+  petCardAtivo: { borderColor: lilas, borderWidth: 1.5 },
+  avatar: { width: 47, height: 47, borderRadius: 24, backgroundColor: lilasClaro, justifyContent: 'center', alignItems: 'center' },
+  petNome: { color: texto, fontWeight: '700', fontSize: 15 },
+  petDescricao: { color: cinza, fontSize: 12, marginTop: 4 },
+  sucesso: { color: lilas, fontSize: 13, marginVertical: 9 },
+  erro: { color: '#C65F6A', fontSize: 13, marginVertical: 9 },
+  link: { marginVertical: 6 },
+  linkTexto: { color: lilas, fontWeight: '700' },
+  botaoRoxo: { backgroundColor: lilas, borderRadius: 11, minHeight: 48, justifyContent: 'center', alignItems: 'center', marginTop: 15, paddingHorizontal: 18 },
+  botaoRoxoTexto: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+  cabecalhoVoltar: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 12 },
+  label: { color: texto, fontWeight: '600', fontSize: 13, marginTop: 16, marginBottom: 9 },
+  campo: { borderWidth: 1, borderColor: '#D8D3EC', borderRadius: 11, minHeight: 50, paddingHorizontal: 13, fontSize: 15, color: texto, backgroundColor: '#FFFFFF' },
+  opcoes: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  opcao: { borderWidth: 1, borderColor: '#D8D3EC', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 9 },
+  opcaoAtiva: { borderColor: lilas, backgroundColor: lilasClaro },
+  opcaoTexto: { fontSize: 12, color: cinza },
+  opcaoTextoAtivo: { fontWeight: '700', color: lilas },
+  dica: { backgroundColor: lilasClaro, borderRadius: 12, padding: 14, marginTop: 18 },
+  dicaTexto: { color: cinza, fontSize: 12, lineHeight: 18 },
+  navegacao: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', borderTopColor: '#EAE6F0', borderTopWidth: 1, backgroundColor: '#FFFFFF', paddingVertical: 10, paddingBottom: Platform.OS === 'ios' ? 25 : 12 },
+  navItem: { alignItems: 'center', justifyContent: 'center', minWidth: 48, gap: 5 },
+  navTexto: { fontSize: 11, color: cinza },
+  navAtivo: { color: lilas, fontWeight: '700' },
+  navMais: { width: 48, height: 48, borderRadius: 24, backgroundColor: lilas, justifyContent: 'center', alignItems: 'center', marginTop: -18 },
+});
