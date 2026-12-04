@@ -18,20 +18,24 @@ router.use((req, res, next) => {
 
   try {
     const dados = jwt.verify(token, jwtSecret, {
-      algorithms: ['HS256']
+    algorithms: ['HS256']
     });
 
-    if (
-      typeof dados === 'string' ||
-      typeof dados.id_usuario !== 'number'
-    ) {
-      return res.status(401).json({
-        mensagem: 'Token inválido.'
-      });
+    // Aceita o ID numérico mesmo que venha como texto
+    const idUsuario =
+    typeof dados === 'string'
+        ? NaN
+        : Number(dados.id_usuario);
+
+    // Confirma que é um número inteiro positivo
+    if (!Number.isSafeInteger(idUsuario) || idUsuario <= 0) {
+    res.status(401).json({
+        mensagem: 'Token sem identificação válida.'
+    });
+    return;
     }
 
-    // Identificar o usuário pelo token
-    res.locals.idUsuario = dados.id_usuario;
+    res.locals.idUsuario = idUsuario;
 
     next();
 

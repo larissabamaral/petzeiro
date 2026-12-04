@@ -61,14 +61,19 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
       const resposta = await fetch(`${apiUrl}/pets`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      
       const dados = await resposta.json();
+      
       if (!resposta.ok) {
-        setErro(resposta.status === 401
-          ? 'Sua sessão expirou. Saia da conta e entre novamente.'
-          : dados.mensagem ?? `Não foi possível buscar os pets (HTTP ${resposta.status}).`);
+        setErro(
+          dados.mensagem ??
+          `Erro ao buscar pets (HTTP ${resposta.status}).`
+        );
         return;
       }
+
       setPets(Array.isArray(dados.pets) ? dados.pets : []);
+ 
     } catch (falha) {
       console.error('Erro ao buscar pets:', falha);
       setErro('Não foi possível carregar seus pets. Verifique a API no Render.');
