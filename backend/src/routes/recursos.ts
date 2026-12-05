@@ -10,6 +10,7 @@ const idValido = (v: unknown): number | null => {
 const dataValida = (v: unknown): v is string => {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
   const [y,m,d] = v.split('-').map(Number);
+  if (y === undefined || m === undefined || d === undefined) return false;
   const dt = new Date(Date.UTC(y,m-1,d));
   return y >= 1900 && y <= 9999 && dt.getUTCFullYear() === y && dt.getUTCMonth()+1 === m && dt.getUTCDate() === d;
 };
@@ -22,13 +23,23 @@ const temPet = async (idUsuario: number, idPet: number) => {
   return !!r.rowCount;
 };
 
-// Agenda - eventos gerais do usuário para qualquer um de seus animais.
+// Agenda reúne compromissos e lembretes sem duplicar registros nas tabelas.
 router.get('/agenda', async (_req,res) => {
   try {
-    const r=await pool.query(`SELECT a.id_agenda, a.id_pet, p.nome AS nome_pet, a.titulo, a.tipo_evento,
-      TO_CHAR(a.data,'YYYY-MM-DD') AS data, TO_CHAR(a.hora,'HH24:MI') AS hora, a.observacoes
+    const r=await pool.query(`SELECT a.id_agenda AS id, 'agenda'::text AS origem,
+      a.id_pet AS id_pet, p.nome AS nome_pet, a.titulo, a.tipo_evento::text AS tipo_evento,
+      TO_CHAR(a.data,'YYYY-MM-DD') AS data, TO_CHAR(a.hora,'HH24:MI') AS hora,
+      NULL::text AS status, a.observacoes
       FROM agenda a JOIN pet p ON (p.id_usuario=a.id_usuario AND p.id_pet=a.id_pet)
-      WHERE a.id_usuario=$1 ORDER BY a.data, a.hora, a.id_agenda`,[res.locals.idUsuario]);
+      WHERE a.id_usuario=$1
+      UNION ALL
+      SELECT l.id_lembrete AS id, 'lembrete'::text AS origem,
+      l.id_pet AS id_pet, p.nome AS nome_pet, l.titulo, l.tipo_lembrete::text AS tipo_evento,
+      TO_CHAR(l.data,'YYYY-MM-DD') AS data, TO_CHAR(l.hora,'HH24:MI') AS hora,
+      l.status::text AS status, l.observacoes
+      FROM lembrete l JOIN pet p ON (p.id_usuario=l.id_usuario AND p.id_pet=l.id_pet)
+      WHERE l.id_usuario=$1
+      ORDER BY data, hora, origem, id_pet, id`,[res.locals.idUsuario]);
     res.json({eventos:r.rows});
   } catch(e) {console.error('GET agenda',e);res.status(500).json({mensagem:'Não foi possível buscar a agenda.'});}
 });

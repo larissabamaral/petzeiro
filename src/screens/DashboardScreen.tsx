@@ -2,29 +2,35 @@ import {useEffect,useState} from 'react';
 import {Ionicons} from '@expo/vector-icons';
 import {Pressable,StyleSheet,Text,View} from 'react-native';
 import {cor} from '../components/PetUI';
-import {isoParaBR} from '../utils/datas';
+import {dataLocalISO,isoParaBR} from '../utils/datas';
 import {requisicao,type Pet} from '../utils/requisicoes';
+import {compararDataHora,proximosDaAgenda,type ItemAgenda} from '../utils/agenda';
 export type PetDashboard=Pet;
-type Proximo={titulo:string;subtitulo:string;icone:'calendar-outline'|'medkit-outline'|'medical-outline'};
+type Proximo={titulo:string;subtitulo:string;icone:'calendar-outline'|'medkit-outline'|'medical-outline'|'notifications-outline'};
 type Props={pet:Pet;usuarioNome:string;apiUrl:string;token:string;onVerPerfil?:()=>void;onAbrirVacinas?:()=>void;onAbrirMedicamentos?:()=>void;onAbrirAgenda?:()=>void;onTrocarPet?:()=>void};
 function idade(data:string|null){if(!data)return 'Idade não informada';const [y,m,d]=data.split('-').map(Number);const now=new Date();let n=now.getFullYear()-y;if(now.getMonth()+1<m||(now.getMonth()+1===m&&now.getDate()<d))n--;return n<0?'Idade não informada':n===0?'Menos de 1 ano':`${n} ${n===1?'ano':'anos'}`;}
 export default function DashboardScreen({pet,usuarioNome,apiUrl,token,onVerPerfil,onAbrirVacinas,onAbrirMedicamentos,onAbrirAgenda,onTrocarPet}:Props){
  const [num,setNum]=useState<{vacinas:number|null;medicamentos:number|null;consultas:number|null}>({vacinas:null,medicamentos:null,consultas:null});
  const [eventos,setEventos]=useState<Proximo[]>([]);
- useEffect(()=>{let ativo=true;const today=new Date().toISOString().slice(0,10);
+ useEffect(()=>{let ativo=true;const agora=new Date(),today=dataLocalISO(agora);
   void Promise.allSettled([
    requisicao<{vacinas:{id_vacina:number;nome_vacina:string;data_proxima_dose:string|null}[]}>(apiUrl,token,`/pets/${pet.id_pet}/vacinas`),
    requisicao<{medicamentos:{id_pet:number}[]}>(apiUrl,token,'/recursos/medicamentos'),
-   requisicao<{eventos:{id_pet:number;tipo_evento:string;titulo:string;data:string;hora:string}[]}>(apiUrl,token,'/recursos/agenda'),
+   requisicao<{eventos:ItemAgenda[]}>(apiUrl,token,'/recursos/agenda'),
   ]).then(rs=>{if(!ativo)return;
     const v=rs[0].status==='fulfilled'?rs[0].value.vacinas:null,
       m=rs[1].status==='fulfilled'?rs[1].value.medicamentos.filter(x=>x.id_pet===pet.id_pet):null,
       a=rs[2].status==='fulfilled'?rs[2].value.eventos.filter(x=>x.id_pet===pet.id_pet):null;
-    setNum({vacinas:v?.length??null,medicamentos:m?.length??null,consultas:a?.filter(x=>x.tipo_evento.toLowerCase().includes('consulta')).length??null});
-    const proximos: {titulo:string;subtitulo:string;icone:Proximo['icone'];data:string}[]=[];
-    a?.filter(x=>x.data>=today).forEach(x=>proximos.push({titulo:x.titulo,subtitulo:`${isoParaBR(x.data)} • ${x.hora}`,icone:x.tipo_evento.toLowerCase().includes('consulta')?'calendar-outline':'medkit-outline',data:x.data}));
-    v?.filter(x=>x.data_proxima_dose&&x.data_proxima_dose>=today).forEach(x=>proximos.push({titulo:`Vacina - ${x.nome_vacina}`,subtitulo:`Próxima dose: ${isoParaBR(x.data_proxima_dose)}`,icone:'medical-outline',data:x.data_proxima_dose!}));
-    proximos.sort((x,y)=>x.data.localeCompare(y.data));setEventos(proximos.slice(0,5));
+    setNum({vacinas:v?.length??null,medicamentos:m?.length??null,consultas:a?.filter(x=>x.origem==='agenda'&&x.tipo_evento.toLowerCase().includes('consulta')).length??null});
+    const proximos: {titulo:string;subtitulo:string;icone:Proximo['icone'];data:string;hora:string}[]=[];
+    proximosDaAgenda(a??[],pet.id_pet,agora).forEach(x=>proximos.push({
+      titulo:x.origem==='lembrete'?`Lembrete - ${x.titulo}`:x.titulo,
+      subtitulo:`${isoParaBR(x.data)} • ${x.hora}`,
+      icone:x.origem==='lembrete'?'notifications-outline':x.tipo_evento.toLowerCase().includes('consulta')?'calendar-outline':'medkit-outline',
+      data:x.data,hora:x.hora,
+    }));
+    v?.filter(x=>x.data_proxima_dose&&x.data_proxima_dose>=today).forEach(x=>proximos.push({titulo:`Vacina - ${x.nome_vacina}`,subtitulo:`Próxima dose: ${isoParaBR(x.data_proxima_dose)}`,icone:'medical-outline',data:x.data_proxima_dose!,hora:'23:59'}));
+    proximos.sort(compararDataHora);setEventos(proximos.slice(0,5));
   });return()=>{ativo=false;};
  },[pet.id_pet,apiUrl,token]);
  const cards=[{titulo:'Vacinas',icone:'bandage-outline',valor:num.vacinas,onPress:onAbrirVacinas},

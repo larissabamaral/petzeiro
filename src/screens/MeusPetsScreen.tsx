@@ -6,7 +6,6 @@ import DashboardScreen from './DashboardScreen';
 import VacinasScreen from './VacinasScreen';
 import PetDetalhesScreen from './PetDetalhesScreen';
 import AgendaScreen from './AgendaScreen';
-import LembretesScreen from './LembretesScreen';
 import MedicamentosScreen from './MedicamentosScreen';
 import TratamentosScreen from './TratamentosScreen';
 import MaisScreen from './MaisScreen';
@@ -39,7 +38,7 @@ type Props = {
   onSair: () => void | Promise<void>;
 };
 
-type Aba = 'lista' | 'dashboard' | 'vacinas' | 'cadastro' | 'mais' | 'perfil' | 'agenda' | 'lembretes' | 'medicamentos' | 'tratamentos' | 'veterinarios' | 'validacao' | 'solicitacoes';
+type Aba = 'lista' | 'dashboard' | 'vacinas' | 'cadastro' | 'mais' | 'perfil' | 'agenda' | 'medicamentos' | 'tratamentos' | 'veterinarios' | 'validacao' | 'solicitacoes';
 const lilas = '#7566AF';
 const lilasClaro = '#F1EDFA';
 const texto = '#1C2340';
@@ -178,11 +177,12 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
   function mudarAba(destino: Aba) {
     setErro('');
     setAviso('');
+    setCriarRapido(0);
     setAba(destino);
   }
 
   function adicionarRapido() {
-    if (['agenda','lembretes','medicamentos'].includes(aba)) {
+    if (['agenda','medicamentos'].includes(aba)) {
       setCriarRapido(n=>n+1);
     } else {
       mudarAba('cadastro');
@@ -278,9 +278,6 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
         ) : aba === 'agenda' ? (
           <AgendaScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}
             pets={pets} petInicial={petSelecionado?.id_pet} abrirNovo={criarRapido}/>
-        ) : aba === 'lembretes' ? (
-          <LembretesScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}
-            pets={pets} petInicial={petSelecionado?.id_pet} abrirNovo={criarRapido}/>
         ) : aba === 'medicamentos' ? (
           <MedicamentosScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}
             pets={pets} petInicial={petSelecionado?.id_pet} abrirNovo={criarRapido}/>
@@ -351,12 +348,8 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
           <Ionicons name="calendar-outline" size={22} color={aba === 'agenda' ? lilas : cinza} />
           <Text style={[styles.navTexto,aba === 'agenda' && styles.navAtivo]}>Agenda</Text>
         </Pressable>
-        <Pressable style={styles.navMais} accessibilityLabel="Adicionar pet" onPress={adicionarRapido}>
+        <Pressable style={styles.navMais} accessibilityLabel={aba === 'agenda' ? 'Adicionar à agenda' : aba === 'medicamentos' ? 'Adicionar medicamento' : 'Adicionar pet'} onPress={adicionarRapido}>
           <Ionicons name="add" size={28} color="#FFFFFF" />
-        </Pressable>
-        <Pressable style={styles.navItem} onPress={() => mudarAba('lembretes')}>
-          <Ionicons name="notifications-outline" size={22} color={aba === 'lembretes' ? lilas : cinza} />
-          <Text style={[styles.navTexto,aba === 'lembretes' && styles.navAtivo]}>Lembretes</Text>
         </Pressable>
         <Pressable style={styles.navItem} onPress={() => mudarAba('mais')}>
           <Ionicons name="menu-outline" size={22} color={['mais','medicamentos'].includes(aba) ? lilas : cinza} />
