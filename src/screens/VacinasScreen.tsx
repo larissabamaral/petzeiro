@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
+import { CalendarioWeb } from '../components/PetUI';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {
   Alert, Platform, Pressable, StyleSheet, Switch,
@@ -22,6 +23,7 @@ type Props = {
   apiUrl: string;
   onVoltar: () => void;
   onMostrarNavegacao: (mostrar: boolean) => void;
+  onValidacao?: (vacina: { id_vacina: number; nome_vacina: string; data_aplicacao: string }) => void;
 };
 
 type TelaVacina = 'historico' | 'nova' | 'detalhes' | 'editar';
@@ -70,7 +72,7 @@ function paraISO(valor: string): string | null | false {
   return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
 }
 
-export default function VacinasScreen({ idPet, nomePet, token, apiUrl, onVoltar, onMostrarNavegacao }: Props) {
+export default function VacinasScreen({ idPet, nomePet, token, apiUrl, onVoltar, onMostrarNavegacao, onValidacao }: Props) {
   const [tela, setTela] = useState<TelaVacina>('historico');
   const [vacinas, setVacinas] = useState<Vacina[]>([]);
   const [atual, setAtual] = useState<Vacina | null>(null);
@@ -326,8 +328,13 @@ export default function VacinasScreen({ idPet, nomePet, token, apiUrl, onVoltar,
             ))}
           </View>
           <View style={styles.validaAviso}>
-            <Text style={styles.validaTexto}>A verificação por veterinário será integrada em outra etapa. Este registro ainda não tem status de validação.</Text>
+            <Text style={styles.validaTexto}>O status de validação depende de uma solicitação respondida por veterinário verificado.</Text>
           </View>
+          {onValidacao && (
+            <Pressable style={styles.botaoSalvar} onPress={() => onValidacao({ id_vacina: atual.id_vacina, nome_vacina: atual.nome_vacina, data_aplicacao: atual.data_aplicacao })}>
+              <Text style={styles.botaoSalvarTexto}>Ver solicitação de validação</Text>
+            </Pressable>
+          )}
           {!!erro && <Text style={styles.erro}>{erro}</Text>}
           <View style={styles.acoes}>
             <Pressable style={styles.botaoContorno} onPress={abrirEdicao}><Text style={styles.textoContorno}>Editar</Text></Pressable>
@@ -404,16 +411,17 @@ export default function VacinasScreen({ idPet, nomePet, token, apiUrl, onVoltar,
             </View>
           )}
           {Platform.OS === 'web' && calendarioAberto !== null && (
-            <Text style={styles.textoApoioData}>
-              No navegador, digite a data no formato DD/MM/AAAA. No aplicativo Android/iOS, toque no calendário para escolher.
-            </Text>
+            <CalendarioWeb data={dataDoCampo(calendarioAberto === 'aplicacao' ? aplicacao : proximaDose)}
+              maxima={calendarioAberto === 'aplicacao' ? new Date() : undefined}
+              minima={calendarioAberto === 'proxima' && paraISO(aplicacao) ? dataDoCampo(aplicacao) : undefined}
+              onSelecionar={d => {selecionarData(d);setCalendarioAberto(null);}}/>
           )}
           <Text style={styles.label}>Observações</Text>
           <TextInput style={[styles.campo, styles.campoObs]} placeholder="Informações adicionais" value={observacoes} onChangeText={setObservacoes} multiline maxLength={5000} textAlignVertical="top" />
           <View style={styles.linhaValidacao}>
             <View style={{ flex: 1 }}>
               <Text style={styles.textoValidacao}>Enviar para validação de um veterinário</Text>
-              <Text style={styles.validaLegenda}>Em desenvolvimento</Text>
+              <Text style={styles.validaLegenda}>A solicitação pode ser feita após salvar a vacina.</Text>
             </View>
             <Switch value={false} disabled trackColor={{ false: '#D8D3EC', true: roxo }} />
           </View>

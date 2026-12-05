@@ -1,176 +1,48 @@
-import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-
-export type PetDashboard = {
-  id_pet: number;
-  nome: string;
-  especie: string;
-  raca: string | null;
-  sexo: 'macho' | 'femea' | 'desconhecido';
-  data_nascimento: string | null;
-};
-
-type Props = {
-  pet: PetDashboard;
-  usuarioNome: string;
-  onVerPerfil?: () => void;
-  onAbrirVacinas?: () => void;
-};
-
-const cor = {
-  primaria: '#7566AF',
-  lilas: '#ECE9FC',
-  lilasSuave: '#F4F1FB',
-  texto: '#1C2340',
-  secundario: '#62677D',
-  borda: '#F0EDF5',
-  branco: '#FFFFFF',
-};
-
-function idadePorData(iso: string | null): string {
-  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return 'Idade não informada';
-  const [ano, mes, dia] = iso.split('-').map(Number);
-  const agora = new Date();
-  let anos = agora.getFullYear() - ano;
-  if (agora.getMonth() + 1 < mes ||
-      (agora.getMonth() + 1 === mes && agora.getDate() < dia)) anos--;
-  if (anos < 0) return 'Idade não informada';
-  if (anos === 0) return 'Menos de 1 ano';
-  return `${anos} ${anos === 1 ? 'ano' : 'anos'}`;
+import {useEffect,useState} from 'react';
+import {Ionicons} from '@expo/vector-icons';
+import {Pressable,StyleSheet,Text,View} from 'react-native';
+import {cor} from '../components/PetUI';
+import {isoParaBR} from '../utils/datas';
+import {requisicao,type Pet} from '../utils/requisicoes';
+export type PetDashboard=Pet;
+type Proximo={titulo:string;subtitulo:string;icone:'calendar-outline'|'medkit-outline'|'medical-outline'};
+type Props={pet:Pet;usuarioNome:string;apiUrl:string;token:string;onVerPerfil?:()=>void;onAbrirVacinas?:()=>void;onAbrirMedicamentos?:()=>void;onAbrirAgenda?:()=>void;onTrocarPet?:()=>void};
+function idade(data:string|null){if(!data)return 'Idade não informada';const [y,m,d]=data.split('-').map(Number);const now=new Date();let n=now.getFullYear()-y;if(now.getMonth()+1<m||(now.getMonth()+1===m&&now.getDate()<d))n--;return n<0?'Idade não informada':n===0?'Menos de 1 ano':`${n} ${n===1?'ano':'anos'}`;}
+export default function DashboardScreen({pet,usuarioNome,apiUrl,token,onVerPerfil,onAbrirVacinas,onAbrirMedicamentos,onAbrirAgenda,onTrocarPet}:Props){
+ const [num,setNum]=useState<{vacinas:number|null;medicamentos:number|null;consultas:number|null}>({vacinas:null,medicamentos:null,consultas:null});
+ const [eventos,setEventos]=useState<Proximo[]>([]);
+ useEffect(()=>{let ativo=true;const today=new Date().toISOString().slice(0,10);
+  void Promise.allSettled([
+   requisicao<{vacinas:{id_vacina:number;nome_vacina:string;data_proxima_dose:string|null}[]}>(apiUrl,token,`/pets/${pet.id_pet}/vacinas`),
+   requisicao<{medicamentos:{id_pet:number}[]}>(apiUrl,token,'/recursos/medicamentos'),
+   requisicao<{eventos:{id_pet:number;tipo_evento:string;titulo:string;data:string;hora:string}[]}>(apiUrl,token,'/recursos/agenda'),
+  ]).then(rs=>{if(!ativo)return;
+    const v=rs[0].status==='fulfilled'?rs[0].value.vacinas:null,
+      m=rs[1].status==='fulfilled'?rs[1].value.medicamentos.filter(x=>x.id_pet===pet.id_pet):null,
+      a=rs[2].status==='fulfilled'?rs[2].value.eventos.filter(x=>x.id_pet===pet.id_pet):null;
+    setNum({vacinas:v?.length??null,medicamentos:m?.length??null,consultas:a?.filter(x=>x.tipo_evento.toLowerCase().includes('consulta')).length??null});
+    const proximos: {titulo:string;subtitulo:string;icone:Proximo['icone'];data:string}[]=[];
+    a?.filter(x=>x.data>=today).forEach(x=>proximos.push({titulo:x.titulo,subtitulo:`${isoParaBR(x.data)} • ${x.hora}`,icone:x.tipo_evento.toLowerCase().includes('consulta')?'calendar-outline':'medkit-outline',data:x.data}));
+    v?.filter(x=>x.data_proxima_dose&&x.data_proxima_dose>=today).forEach(x=>proximos.push({titulo:`Vacina - ${x.nome_vacina}`,subtitulo:`Próxima dose: ${isoParaBR(x.data_proxima_dose)}`,icone:'medical-outline',data:x.data_proxima_dose!}));
+    proximos.sort((x,y)=>x.data.localeCompare(y.data));setEventos(proximos.slice(0,5));
+  });return()=>{ativo=false;};
+ },[pet.id_pet,apiUrl,token]);
+ const cards=[{titulo:'Vacinas',icone:'bandage-outline',valor:num.vacinas,onPress:onAbrirVacinas},
+ {titulo:'Medicamentos',icone:'medkit-outline',valor:num.medicamentos,onPress:onAbrirMedicamentos},
+ {titulo:'Consultas',icone:'calendar-outline',valor:num.consultas,onPress:onAbrirAgenda}] as const;
+ return <View style={styles.pagina}>
+  <View style={styles.cabecalho}><View style={{flex:1}}><Text style={styles.saudacao}>Olá, {usuarioNome.trim().split(/\s+/)[0]||'Tutor'}!</Text><Text style={styles.subtitulo}>Veja os cuidados de {pet.nome} hoje.</Text></View><Ionicons name="notifications-outline" size={24} color={cor.texto}/></View>
+  <Pressable style={styles.cartaoPet} onPress={onVerPerfil} disabled={!onVerPerfil}>
+   <View style={styles.avatar}><Ionicons name="paw" size={28} color={cor.roxo}/></View><View style={{flex:1}}><Text style={styles.nomePet}>{pet.nome}</Text><Text style={styles.descricaoPet}>{pet.raca||pet.especie} • {idade(pet.data_nascimento)}</Text><Text style={styles.perfil}>Ver perfil ›</Text></View>
+  </Pressable>
+  <View style={styles.grade}>{cards.map(item=><Pressable onPress={item.onPress} disabled={!item.onPress} style={styles.cardIndicador} key={item.titulo}><View style={styles.iconeIndicador}><Ionicons name={item.icone} size={21} color={cor.roxo}/></View><Text style={{fontSize:10,color:cor.texto}}>{item.titulo}</Text><Text style={{fontWeight:'700',fontSize:18,color:cor.texto,marginTop:2}}>{item.valor===null?'—':item.valor}</Text></Pressable>)}</View>
+  <View style={{flexDirection:'row',justifyContent:'space-between',marginBottom:13}}><Text style={{fontSize:16,color:cor.texto,fontWeight:'700'}}>Próximos eventos</Text><Pressable onPress={onAbrirAgenda}><Text style={{fontSize:11,color:cor.roxo}}>Ver todos ›</Text></Pressable></View>
+  {eventos.length?eventos.map((e,i)=><View key={i} style={styles.evento}><View style={styles.iconeEvento}><Ionicons name={e.icone} size={20} color={cor.roxo}/></View><View style={{flex:1}}><Text style={{fontSize:12,color:cor.texto,fontWeight:'700'}}>{e.titulo}</Text><Text style={{fontSize:11,color:cor.muted,marginTop:3}}>{e.subtitulo}</Text></View></View>):<Text style={{color:cor.muted,fontSize:12,lineHeight:18}}>Nenhum próximo evento registrado para {pet.nome}.</Text>}
+  <Pressable onPress={onTrocarPet} style={{paddingVertical:16,alignSelf:'center'}}><Text style={{fontSize:11,color:cor.roxo}}>Trocar pet</Text></Pressable>
+ </View>;
 }
-
-const indicadores = [
-  { titulo: 'Vacinas', icone: 'bandage-outline' },
-  { titulo: 'Medicamentos', icone: 'medkit-outline' },
-  { titulo: 'Consultas', icone: 'calendar-outline' },
-] as const;
-
-export default function DashboardScreen({ pet, usuarioNome, onVerPerfil, onAbrirVacinas }: Props) {
-  const primeiroNome = usuarioNome.trim().split(/\s+/)[0] || 'Tutor';
-  const descricaoPet = `${pet.raca || pet.especie} • ${idadePorData(pet.data_nascimento)}`;
-
-  return (
-    <View style={styles.pagina}>
-      {/* Cabeçalho igual à composição da tela 5 do protótipo. */}
-      <View style={styles.cabecalho}>
-        <View style={styles.cabecalhoTexto}>
-          <Text style={styles.saudacao}>Olá, {primeiroNome}!</Text>
-          <Text style={styles.subtitulo}>Veja os cuidados de {pet.nome} hoje.</Text>
-        </View>
-        <Ionicons name="notifications-outline" size={24} color={cor.texto} />
-      </View>
-
-      {/* O protótipo usa foto. Enquanto não houver fotos no banco,
-          usamos um ícone no mesmo espaço circular. */}
-      <View style={styles.cartaoPet}>
-        <View style={styles.avatar}>
-          <Ionicons name="paw" size={28} color={cor.primaria} />
-        </View>
-        <View style={styles.infoPet}>
-          <Text style={styles.nomePet}>{pet.nome}</Text>
-          <Text style={styles.descricaoPet} numberOfLines={1}>{descricaoPet}</Text>
-          <Pressable
-            disabled={!onVerPerfil}
-            onPress={onVerPerfil}
-            accessibilityRole="button"
-            accessibilityLabel={`Ver perfil de ${pet.nome}`}
-          >
-            <Text style={styles.verPerfil}>Ver perfil ›</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Os totais só serão exibidos quando integrarmos vacinas,
-          medicamentos e consultas às rotas do backend. */}
-      <View style={styles.gradeIndicadores}>
-        {indicadores.map(item => (
-          <Pressable
-            key={item.titulo}
-            style={styles.indicador}
-            onPress={item.titulo === 'Vacinas' ? onAbrirVacinas : undefined}
-            disabled={item.titulo !== 'Vacinas' || !onAbrirVacinas}
-            accessibilityRole="button"
-            accessibilityLabel={`Abrir ${item.titulo}`}
-          >
-            <View style={styles.circuloIndicador}>
-              <Ionicons name={item.icone} size={22} color={cor.primaria} />
-            </View>
-            <Text style={styles.indicadorTitulo}>{item.titulo}</Text>
-            <Text style={styles.indicadorValor}>—</Text>
-          </Pressable>
-        ))}
-      </View>
-
-      <View style={styles.tituloEventosLinha}>
-        <Text style={styles.tituloEventos}>Próximos eventos</Text>
-        <Text style={styles.verTodos}>Ver todos ›</Text>
-      </View>
-
-      {/* Não inventamos compromissos: a agenda ainda não foi integrada. */}
-      <View style={styles.cartaoEventoVazio}>
-        <View style={styles.iconeEvento}>
-          <Ionicons name="calendar-outline" size={21} color={cor.primaria} />
-        </View>
-        <View style={styles.eventoTexto}>
-          <Text style={styles.eventoVazioTitulo}>Seus próximos cuidados</Text>
-          <Text style={styles.eventoVazioDescricao}>
-            Vacinas, medicamentos e consultas aparecerão aqui quando integrarmos a agenda.
-          </Text>
-        </View>
-      </View>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  pagina: { flex: 1, backgroundColor: cor.branco },
-  cabecalho: {
-    flexDirection: 'row', alignItems: 'flex-start',
-    justifyContent: 'space-between', marginBottom: 19,
-  },
-  cabecalhoTexto: { flex: 1, marginRight: 10 },
-  saudacao: { fontWeight: '700', fontSize: 20, color: cor.texto },
-  subtitulo: { fontSize: 12, color: cor.secundario, marginTop: 4 },
-  cartaoPet: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: cor.lilas,
-    borderRadius: 14, minHeight: 84, padding: 12, marginBottom: 10,
-  },
-  avatar: {
-    width: 55, height: 55, borderRadius: 30, backgroundColor: cor.branco,
-    alignItems: 'center', justifyContent: 'center', marginRight: 10,
-  },
-  infoPet: { flex: 1 },
-  nomePet: { fontWeight: '700', fontSize: 15, color: cor.texto },
-  descricaoPet: { fontSize: 11, color: cor.secundario, marginTop: 3 },
-  verPerfil: { fontSize: 11, color: cor.texto, marginTop: 6 },
-  gradeIndicadores: { flexDirection: 'row', gap: 8, marginBottom: 23 },
-  indicador: {
-    flex: 1, minWidth: 0, backgroundColor: cor.lilasSuave,
-    borderRadius: 13, alignItems: 'center', justifyContent: 'center',
-    paddingTop: 11, paddingBottom: 10, paddingHorizontal: 3,
-  },
-  circuloIndicador: {
-    width: 36, height: 36, borderRadius: 18, backgroundColor: '#E3DBFA',
-    alignItems: 'center', justifyContent: 'center', marginBottom: 8,
-  },
-  indicadorTitulo: { color: cor.texto, fontSize: 10, textAlign: 'center' },
-  indicadorValor: { color: cor.texto, fontSize: 18, fontWeight: '700', marginTop: 3 },
-  tituloEventosLinha: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    marginBottom: 13,
-  },
-  tituloEventos: { color: cor.texto, fontSize: 15, fontWeight: '700' },
-  verTodos: { color: cor.primaria, fontSize: 11 },
-  cartaoEventoVazio: {
-    flexDirection: 'row', alignItems: 'center', padding: 12,
-    backgroundColor: cor.branco, borderColor: cor.borda,
-    borderWidth: 1, borderRadius: 12,
-  },
-  iconeEvento: {
-    backgroundColor: cor.lilasSuave, borderRadius: 20,
-    width: 38, height: 38, justifyContent: 'center', alignItems: 'center', marginRight: 10,
-  },
-  eventoTexto: { flex: 1 },
-  eventoVazioTitulo: { fontSize: 12, fontWeight: '600', color: cor.texto },
-  eventoVazioDescricao: { fontSize: 11, lineHeight: 16, color: cor.secundario, marginTop: 4 },
+const styles=StyleSheet.create({
+ pagina:{flex:1,backgroundColor:'#FFF'},cabecalho:{flexDirection:'row',alignItems:'flex-start',justifyContent:'space-between',marginBottom:19},saudacao:{color:cor.texto,fontWeight:'700',fontSize:20},subtitulo:{color:cor.muted,fontSize:12,marginTop:4},
+ cartaoPet:{flexDirection:'row',alignItems:'center',backgroundColor:cor.lilas,borderRadius:14,minHeight:84,padding:12,marginBottom:11},avatar:{width:55,height:55,borderRadius:28,backgroundColor:'#FFF',alignItems:'center',justifyContent:'center',marginRight:10},nomePet:{fontSize:15,fontWeight:'700',color:cor.texto},descricaoPet:{fontSize:11,color:cor.muted,marginTop:3},perfil:{fontSize:11,color:cor.texto,marginTop:6},
+ grade:{flexDirection:'row',gap:8,marginBottom:23},cardIndicador:{flex:1,minWidth:0,backgroundColor:cor.suave,borderRadius:13,alignItems:'center',justifyContent:'center',paddingTop:11,paddingBottom:10,paddingHorizontal:3},iconeIndicador:{width:36,height:36,borderRadius:18,backgroundColor:'#E3DBFA',justifyContent:'center',alignItems:'center',marginBottom:8},evento:{flexDirection:'row',alignItems:'center',borderColor:cor.borda,borderWidth:1,borderRadius:12,padding:12,marginBottom:8,gap:11},iconeEvento:{width:36,height:36,borderRadius:19,backgroundColor:cor.suave,alignItems:'center',justifyContent:'center'},
 });

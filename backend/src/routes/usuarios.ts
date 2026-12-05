@@ -161,14 +161,14 @@ router.get('/me', async (req, res) => {
 
     if (
       typeof dados === 'string' ||
-      typeof dados.id_usuario !== 'number'
+      !Number.isSafeInteger(Number(dados.id_usuario)) || Number(dados.id_usuario) <= 0
     ) {
       return res.status(401).json({
         mensagem: 'Token inválido.'
       });
     }
 
-    idUsuario = dados.id_usuario;
+    idUsuario = Number(dados.id_usuario);
 
   } catch {
     return res.status(401).json({

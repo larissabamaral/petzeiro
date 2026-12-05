@@ -1,8 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
+import { DataCampo } from '../components/PetUI';
 import DashboardScreen from './DashboardScreen';
 import VacinasScreen from './VacinasScreen';
+import PetDetalhesScreen from './PetDetalhesScreen';
+import AgendaScreen from './AgendaScreen';
+import LembretesScreen from './LembretesScreen';
+import MedicamentosScreen from './MedicamentosScreen';
+import TratamentosScreen from './TratamentosScreen';
+import MaisScreen from './MaisScreen';
+import VeterinariosScreen from './VeterinariosScreen';
+import ValidacaoScreen, { type VacinaValidar } from './ValidacaoScreen';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -30,7 +39,7 @@ type Props = {
   onSair: () => void | Promise<void>;
 };
 
-type Aba = 'lista' | 'dashboard' | 'vacinas' | 'cadastro' | 'mais';
+type Aba = 'lista' | 'dashboard' | 'vacinas' | 'cadastro' | 'mais' | 'perfil' | 'agenda' | 'lembretes' | 'medicamentos' | 'tratamentos' | 'veterinarios' | 'validacao' | 'solicitacoes';
 const lilas = '#7566AF';
 const lilasClaro = '#F1EDFA';
 const texto = '#1C2340';
@@ -38,6 +47,8 @@ const cinza = '#62677D';
 
 export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: Props) {
   const [aba, setAba] = useState<Aba>('lista');
+  const [criarRapido,setCriarRapido] = useState(0);
+  const [vacinaValidar,setVacinaValidar] = useState<VacinaValidar|null>(null);
   const [mostrarNavVacinas, setMostrarNavVacinas] = useState(true);
   const [pets, setPets] = useState<Pet[]>([]);
   const [selecionado, setSelecionado] = useState<number | null>(null);
@@ -170,6 +181,14 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
     setAba(destino);
   }
 
+  function adicionarRapido() {
+    if (['agenda','lembretes','medicamentos'].includes(aba)) {
+      setCriarRapido(n=>n+1);
+    } else {
+      mudarAba('cadastro');
+    }
+  }
+
   return (
     <KeyboardAvoidingView style={styles.tela} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <StatusBar style="dark" />
@@ -229,7 +248,13 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
           <DashboardScreen
             pet={petSelecionado}
             usuarioNome={usuarioNome}
+            apiUrl={apiUrl}
+            token={token}
+            onVerPerfil={() => mudarAba('perfil')}
             onAbrirVacinas={() => mudarAba('vacinas')}
+            onAbrirMedicamentos={() => mudarAba('medicamentos')}
+            onAbrirAgenda={() => mudarAba('agenda')}
+            onTrocarPet={() => mudarAba('lista')}
           />
         ) : aba === 'vacinas' && petSelecionado ? (
           <VacinasScreen
@@ -239,7 +264,36 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
             apiUrl={apiUrl}
             onVoltar={() => mudarAba('dashboard')}
             onMostrarNavegacao={setMostrarNavVacinas}
+            onValidacao={(vacina) => {setVacinaValidar(vacina);mudarAba('validacao');}}
           />
+        ) : aba === 'perfil' && petSelecionado ? (
+          <PetDetalhesScreen
+            pet={petSelecionado} token={token} apiUrl={apiUrl}
+            onVoltar={() => mudarAba('dashboard')}
+            onAtualizado={(atualizado) => setPets(atual => atual.map(p => p.id_pet === atualizado.id_pet ? atualizado : p))}
+            onAbrirVacinas={() => mudarAba('vacinas')}
+            onAbrirMedicamentos={() => mudarAba('medicamentos')}
+            onAbrirTratamentos={() => mudarAba('tratamentos')}
+          />
+        ) : aba === 'agenda' ? (
+          <AgendaScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}
+            pets={pets} petInicial={petSelecionado?.id_pet} abrirNovo={criarRapido}/>
+        ) : aba === 'lembretes' ? (
+          <LembretesScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}
+            pets={pets} petInicial={petSelecionado?.id_pet} abrirNovo={criarRapido}/>
+        ) : aba === 'medicamentos' ? (
+          <MedicamentosScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}
+            pets={pets} petInicial={petSelecionado?.id_pet} abrirNovo={criarRapido}/>
+        ) : aba === 'tratamentos' ? (
+          <TratamentosScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba('mais')} pets={pets} petInicial={petSelecionado?.id_pet}/>
+        ) : aba === 'veterinarios' ? (
+          <VeterinariosScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba('mais')}
+            onAbrirSolicitacoes={() => mudarAba('solicitacoes')}/>
+        ) : aba === 'solicitacoes' ? (
+          <ValidacaoScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba('veterinarios')} recebidas/>
+        ) : aba === 'validacao' && petSelecionado && vacinaValidar ? (
+          <ValidacaoScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba('vacinas')}
+            pet={{id_pet:petSelecionado.id_pet,nome:petSelecionado.nome}} vacina={vacinaValidar}/>
         ) : aba === 'cadastro' ? (
           <>
             <View style={styles.cabecalhoVoltar}>
@@ -270,8 +324,7 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
                 </Pressable>
               ))}
             </View>
-            <Text style={styles.label}>Data de nascimento</Text>
-            <TextInput style={styles.campo} value={nascimento} onChangeText={setNascimento} placeholder="DD/MM/AAAA (opcional)" keyboardType="numbers-and-punctuation" />
+            <DataCampo rotulo="Data de nascimento (opcional)" valor={nascimento} onChange={setNascimento} maxima={new Date()} />
             <View style={styles.dica}><Text style={styles.dicaTexto}>Você poderá acompanhar vacinas, medicamentos e consultas desse pet.</Text></View>
             {!!erro && <Text style={styles.erro}>{erro}</Text>}
             <Pressable style={[styles.botaoRoxo, salvando && { opacity: 0.6 }]} onPress={() => void cadastrarPet()} disabled={salvando}>
@@ -279,44 +332,35 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
             </Pressable>
           </>
         ) : (
-          <>
-            <View style={styles.cabecalhoVoltar}>
-              <Pressable onPress={() => mudarAba('lista')} accessibilityLabel="Voltar aos meus pets"><Ionicons name="chevron-back" size={27} color={texto} /></Pressable>
-              <Text style={styles.titulo}>Mais opções</Text>
-            </View>
-            <Text style={styles.mensagem}>Conta conectada: {usuarioNome}</Text>
-            <Pressable style={styles.petCard} onPress={() => mudarAba('lista')}>
-              <Ionicons name="paw-outline" size={23} color={lilas} />
-              <Text style={styles.petNome}>Meus pets</Text>
-            </Pressable>
-            <Pressable style={styles.petCard} onPress={() => void onSair()}>
-              <Ionicons name="log-out-outline" size={23} color={lilas} />
-              <Text style={styles.petNome}>Sair da conta</Text>
-            </Pressable>
-          </>
+          <MaisScreen apiUrl={apiUrl} token={token} usuarioNome={usuarioNome} onSair={onSair}
+            onVoltar={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}
+            onMeusPets={() => mudarAba('lista')}
+            onVeterinarios={() => mudarAba('veterinarios')}
+            onTratamentos={() => mudarAba('tratamentos')}
+            onMedicamentos={() => mudarAba('medicamentos')}/>
         )}
       </ScrollView>
 
-      {(aba !== 'vacinas' || mostrarNavVacinas) && (
+      {(aba !== 'vacinas' || mostrarNavVacinas) && !['perfil','validacao','solicitacoes','veterinarios','tratamentos'].includes(aba) && (
       <View style={styles.navegacao}>
         <Pressable style={styles.navItem} onPress={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}>
           <Ionicons name="home" size={22} color={aba === 'lista' || aba === 'dashboard' ? lilas : cinza} />
           <Text style={[styles.navTexto, (aba === 'lista' || aba === 'dashboard') && styles.navAtivo]}>Início</Text>
         </Pressable>
-        <Pressable style={styles.navItem} onPress={() => { mudarAba('lista'); setAviso('Agenda será implementada em seguida.'); }}>
-          <Ionicons name="calendar-outline" size={22} color={cinza} />
-          <Text style={styles.navTexto}>Agenda</Text>
+        <Pressable style={styles.navItem} onPress={() => mudarAba('agenda')}>
+          <Ionicons name="calendar-outline" size={22} color={aba === 'agenda' ? lilas : cinza} />
+          <Text style={[styles.navTexto,aba === 'agenda' && styles.navAtivo]}>Agenda</Text>
         </Pressable>
-        <Pressable style={styles.navMais} accessibilityLabel="Adicionar pet" onPress={() => mudarAba('cadastro')}>
+        <Pressable style={styles.navMais} accessibilityLabel="Adicionar pet" onPress={adicionarRapido}>
           <Ionicons name="add" size={28} color="#FFFFFF" />
         </Pressable>
-        <Pressable style={styles.navItem} onPress={() => { mudarAba('lista'); setAviso('Lembretes serão implementados posteriormente.'); }}>
-          <Ionicons name="notifications-outline" size={22} color={cinza} />
-          <Text style={styles.navTexto}>Lembretes</Text>
+        <Pressable style={styles.navItem} onPress={() => mudarAba('lembretes')}>
+          <Ionicons name="notifications-outline" size={22} color={aba === 'lembretes' ? lilas : cinza} />
+          <Text style={[styles.navTexto,aba === 'lembretes' && styles.navAtivo]}>Lembretes</Text>
         </Pressable>
         <Pressable style={styles.navItem} onPress={() => mudarAba('mais')}>
-          <Ionicons name="menu-outline" size={22} color={aba === 'mais' ? lilas : cinza} />
-          <Text style={[styles.navTexto, aba === 'mais' && styles.navAtivo]}>Mais</Text>
+          <Ionicons name="menu-outline" size={22} color={['mais','medicamentos'].includes(aba) ? lilas : cinza} />
+          <Text style={[styles.navTexto, ['mais','medicamentos'].includes(aba) && styles.navAtivo]}>Mais</Text>
         </Pressable>
       </View>
       )}

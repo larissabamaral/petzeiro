@@ -1,4 +1,4 @@
-import { Router type Request } from 'express';
+import { Router, type Request } from 'express';
 import { pool } from '../config.js';
 
 // Montado sob /pets/:idPet/vacinas. A autenticação já é feita em pets.ts.
@@ -84,7 +84,7 @@ router.get('/', async (req: Request<{ idPet: string }>, res) => {
     }
 });
 
-router.get('/', async (req: Request<{ idPet: string }>, res) => {
+router.post('/', async (req: Request<{ idPet: string }>, res) => {
     const idUsuario = res.locals.idUsuario as number;
     const idPet = idPositivo(req.params.idPet);
     if (!idPet) return res.status(400).json({ mensagem: 'Pet inválido.' });
@@ -138,7 +138,7 @@ router.put('/:idVacina', async (req: Request<{ idPet: string; idVacina: string }
     }
 });
 
-router.put('/:idVacina', async (req: Request<{ idPet: string; idVacina: string }>, res) => {
+router.delete('/:idVacina', async (req: Request<{ idPet: string; idVacina: string }>, res) => {
     const idUsuario = res.locals.idUsuario as number;
     const idPet = idPositivo(req.params.idPet);
     const idVacina = idPositivo(req.params.idVacina);
