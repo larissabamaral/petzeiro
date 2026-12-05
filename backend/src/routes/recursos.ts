@@ -10,7 +10,6 @@ const idValido = (v: unknown): number | null => {
 const dataValida = (v: unknown): v is string => {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
   const [y,m,d] = v.split('-').map(Number);
-  if (y === undefined || m === undefined || d === undefined) return false;
   const dt = new Date(Date.UTC(y,m-1,d));
   return y >= 1900 && y <= 9999 && dt.getUTCFullYear() === y && dt.getUTCMonth()+1 === m && dt.getUTCDate() === d;
 };
@@ -23,78 +22,99 @@ const temPet = async (idUsuario: number, idPet: number) => {
   return !!r.rowCount;
 };
 
-// Agenda reúne compromissos e lembretes sem duplicar registros nas tabelas.
-router.get('/agenda', async (_req,res) => {
+// Compromissos: uma fonte única para as duas telas (Agenda e Lembretes).
+// A migração 02_unificar_agenda_lembretes.sql copia registros da tabela agenda
+// para lembrete, sem apagar os originais. A partir desta versão, toda escrita
+// vai para lembrete, inclusive pelas rotas antigas /agenda e /lembretes.
+const selecionarCompromissos = `
+  SELECT l.id_lembrete AS id_compromisso,
+         l.id_lembrete, l.id_lembrete AS id_agenda,
+         l.id_pet, p.nome AS nome_pet,
+         l.titulo, l.tipo_lembrete, l.tipo_lembrete AS tipo_evento,
+         TO_CHAR(l.data, 'YYYY-MM-DD') AS data,
+         TO_CHAR(l.hora, 'HH24:MI') AS hora,
+         l.status, l.observacoes
+  FROM lembrete l
+  JOIN pet p ON p.id_usuario = l.id_usuario AND p.id_pet = l.id_pet
+  WHERE l.id_usuario = $1
+  ORDER BY l.data, l.hora, l.id_lembrete`;
+
+router.get(['/compromissos', '/agenda', '/lembretes'], async (req,res) => {
   try {
-    const r=await pool.query(`SELECT a.id_agenda AS id, 'agenda'::text AS origem,
-      a.id_pet AS id_pet, p.nome AS nome_pet, a.titulo, a.tipo_evento::text AS tipo_evento,
-      TO_CHAR(a.data,'YYYY-MM-DD') AS data, TO_CHAR(a.hora,'HH24:MI') AS hora,
-      NULL::text AS status, a.observacoes
-      FROM agenda a JOIN pet p ON (p.id_usuario=a.id_usuario AND p.id_pet=a.id_pet)
-      WHERE a.id_usuario=$1
-      UNION ALL
-      SELECT l.id_lembrete AS id, 'lembrete'::text AS origem,
-      l.id_pet AS id_pet, p.nome AS nome_pet, l.titulo, l.tipo_lembrete::text AS tipo_evento,
-      TO_CHAR(l.data,'YYYY-MM-DD') AS data, TO_CHAR(l.hora,'HH24:MI') AS hora,
-      l.status::text AS status, l.observacoes
-      FROM lembrete l JOIN pet p ON (p.id_usuario=l.id_usuario AND p.id_pet=l.id_pet)
-      WHERE l.id_usuario=$1
-      ORDER BY data, hora, origem, id_pet, id`,[res.locals.idUsuario]);
-    res.json({eventos:r.rows});
-  } catch(e) {console.error('GET agenda',e);res.status(500).json({mensagem:'Não foi possível buscar a agenda.'});}
-});
-router.post('/agenda', async (req,res) => {
-  const idUsuario=res.locals.idUsuario as number, idPet=idValido(req.body?.id_pet);
-  const {titulo,tipo_evento,data,hora,observacoes}=req.body??{};
-  if (!idPet || !str(titulo,150) || !str(tipo_evento,40) || !dataValida(data) || !horaValida(hora) || !opt(observacoes,2000))
-    return res.status(400).json({mensagem:'Confira o pet, título, tipo, data e horário do evento.'});
-  try {
-    if (!await temPet(idUsuario,idPet)) return res.status(404).json({mensagem:'Pet não encontrado.'});
-    const r=await pool.query(`INSERT INTO agenda (id_usuario,id_pet,titulo,tipo_evento,data,hora,observacoes)
-      VALUES($1,$2,$3,$4,$5::date,$6::time,$7) RETURNING id_agenda`,
-      [idUsuario,idPet,titulo.trim(),tipo_evento.trim(),data,hora,limpa(observacoes)]);
-    res.status(201).json({mensagem:'Compromisso cadastrado.',id_agenda:r.rows[0].id_agenda});
-  } catch(e) {console.error('POST agenda',e);res.status(500).json({mensagem:'Não foi possível cadastrar o compromisso.'});}
-});
-router.delete('/agenda/:id', async (req,res) => {
-  const id=idValido(req.params.id); if(!id) return res.status(400).json({mensagem:'Evento inválido.'});
-  try {const r=await pool.query('DELETE FROM agenda WHERE id_usuario=$1 AND id_agenda=$2 RETURNING id_agenda',[res.locals.idUsuario,id]);
-    if(!r.rowCount) return res.status(404).json({mensagem:'Evento não encontrado.'}); res.json({mensagem:'Evento excluído.'});
-  }catch(e){console.error('DELETE agenda',e);res.status(500).json({mensagem:'Erro ao excluir evento.'});}
+    const r = await pool.query(selecionarCompromissos, [res.locals.idUsuario]);
+    if (req.path === '/agenda') return res.json({eventos:r.rows});
+    if (req.path === '/lembretes') return res.json({lembretes:r.rows});
+    return res.json({compromissos:r.rows});
+  } catch(e) {
+    console.error('GET compromissos',e);
+    return res.status(500).json({mensagem:'Não foi possível buscar os compromissos.'});
+  }
 });
 
-// Lembretes: criar a tabela com o arquivo backend/sql/01_lembretes.sql antes de publicar.
-router.get('/lembretes', async (_req,res) => {
-  try {const r=await pool.query(`SELECT l.id_lembrete,l.id_pet,p.nome AS nome_pet,l.titulo,l.tipo_lembrete,
-    TO_CHAR(l.data,'YYYY-MM-DD') AS data, TO_CHAR(l.hora,'HH24:MI') AS hora,l.status,l.observacoes
-    FROM lembrete l JOIN pet p ON (p.id_usuario=l.id_usuario AND p.id_pet=l.id_pet)
-    WHERE l.id_usuario=$1 ORDER BY l.data,l.hora,l.id_lembrete`,[res.locals.idUsuario]);res.json({lembretes:r.rows});
-  }catch(e){console.error('GET lembretes',e);res.status(500).json({mensagem:'Não foi possível buscar lembretes. Confira a migração SQL.'});}
+// Aceita nomes antigos dos campos para não quebrar versões anteriores do app.
+function corpoCompromisso(body:any): {idPet:number; titulo:string; tipo:string; data:string; hora:string; observacoes:string|null}|null {
+  const idPet = idValido(body?.id_pet);
+  const titulo = body?.titulo;
+  const tipo = body?.tipo ?? body?.tipo_lembrete ?? body?.tipo_evento;
+  const data = body?.data;
+  const hora = body?.hora;
+  const observacoes = body?.observacoes;
+  if (!idPet || !str(titulo,150) || !str(tipo,50) || !dataValida(data) || !horaValida(hora) || !opt(observacoes,2000)) return null;
+  return {idPet,titulo:titulo.trim(),tipo:tipo.trim(),data,hora,observacoes:limpa(observacoes)};
+}
+
+router.post(['/compromissos', '/agenda', '/lembretes'], async (req,res) => {
+  const uid = res.locals.idUsuario as number;
+  const b = corpoCompromisso(req.body);
+  if (!b) return res.status(400).json({mensagem:'Confira pet, título, tipo, data e horário.'});
+  try {
+    if (!await temPet(uid,b.idPet)) return res.status(404).json({mensagem:'Pet não encontrado.'});
+    const r = await pool.query(`
+      INSERT INTO lembrete (id_usuario,id_pet,titulo,tipo_lembrete,data,hora,status,observacoes)
+      VALUES ($1,$2,$3,$4,$5::date,$6::time,'pendente',$7)
+      RETURNING id_lembrete`,
+      [uid,b.idPet,b.titulo,b.tipo,b.data,b.hora,b.observacoes]);
+    const id = r.rows[0].id_lembrete;
+    return res.status(201).json({mensagem:'Compromisso cadastrado.',id_compromisso:id,id_agenda:id,id_lembrete:id});
+  } catch(e) {console.error('POST compromisso',e);return res.status(500).json({mensagem:'Não foi possível cadastrar o compromisso.'});}
 });
-router.post('/lembretes', async(req,res)=>{
-  const uid=res.locals.idUsuario as number, p=idValido(req.body?.id_pet);
-  const {titulo,tipo_lembrete,data,hora,observacoes}=req.body??{};
-  if(!p||!str(titulo,150)||!str(tipo_lembrete,50)||!dataValida(data)||!horaValida(hora)||!opt(observacoes,2000))
-    return res.status(400).json({mensagem:'Confira pet, título, tipo, data e hora.'});
-  try {if(!await temPet(uid,p))return res.status(404).json({mensagem:'Pet não encontrado.'});
-    const r=await pool.query(`INSERT INTO lembrete(id_usuario,id_pet,titulo,tipo_lembrete,data,hora,status,observacoes)
-      VALUES($1,$2,$3,$4,$5::date,$6::time,'pendente',$7) RETURNING id_lembrete`,
-      [uid,p,titulo.trim(),tipo_lembrete.trim(),data,hora,limpa(observacoes)]);
-    res.status(201).json({mensagem:'Lembrete registrado.',id_lembrete:r.rows[0].id_lembrete});
-  }catch(e){console.error('POST lembrete',e);res.status(500).json({mensagem:'Não foi possível salvar o lembrete.'});}
+
+router.put(['/compromissos/:id', '/agenda/:id', '/lembretes/:id'], async (req,res) => {
+  const uid = res.locals.idUsuario as number;
+  const id = idValido(req.params.id);
+  const b = corpoCompromisso(req.body);
+  if (!id || !b) return res.status(400).json({mensagem:'Confira os campos do compromisso.'});
+  try {
+    if (!await temPet(uid,b.idPet)) return res.status(404).json({mensagem:'Pet não encontrado.'});
+    const r = await pool.query(`
+      UPDATE lembrete SET id_pet=$3,titulo=$4,tipo_lembrete=$5,data=$6::date,hora=$7::time,observacoes=$8
+      WHERE id_usuario=$1 AND id_lembrete=$2 RETURNING id_lembrete`,
+      [uid,id,b.idPet,b.titulo,b.tipo,b.data,b.hora,b.observacoes]);
+    if (!r.rowCount) return res.status(404).json({mensagem:'Compromisso não encontrado.'});
+    return res.json({mensagem:'Compromisso atualizado.'});
+  } catch(e) {console.error('PUT compromisso',e);return res.status(500).json({mensagem:'Erro ao editar compromisso.'});}
 });
-router.patch('/lembretes/:id',async(req,res)=>{
-  const id=idValido(req.params.id),status=req.body?.status;
-  if(!id||!['pendente','concluido'].includes(status))return res.status(400).json({mensagem:'Dados inválidos.'});
-  try {const r=await pool.query('UPDATE lembrete SET status=$3 WHERE id_usuario=$1 AND id_lembrete=$2 RETURNING id_lembrete',
-    [res.locals.idUsuario,id,status]);if(!r.rowCount)return res.status(404).json({mensagem:'Lembrete não encontrado.'});res.json({mensagem:'Lembrete atualizado.'});
-  }catch(e){console.error('PATCH lembrete',e);res.status(500).json({mensagem:'Erro ao atualizar lembrete.'});}
+
+router.patch(['/compromissos/:id', '/agenda/:id', '/lembretes/:id'], async (req,res) => {
+  const id = idValido(req.params.id), status = req.body?.status;
+  if (!id || (status !== 'pendente' && status !== 'concluido')) return res.status(400).json({mensagem:'Status inválido.'});
+  try {
+    const r = await pool.query(`UPDATE lembrete SET status=$3 WHERE id_usuario=$1 AND id_lembrete=$2 RETURNING id_lembrete`,
+      [res.locals.idUsuario,id,status]);
+    if (!r.rowCount) return res.status(404).json({mensagem:'Compromisso não encontrado.'});
+    return res.json({mensagem:'Status atualizado.'});
+  } catch(e) {console.error('PATCH compromisso',e);return res.status(500).json({mensagem:'Erro ao atualizar status.'});}
 });
-router.delete('/lembretes/:id',async(req,res)=>{
-  const id=idValido(req.params.id);if(!id)return res.status(400).json({mensagem:'Lembrete inválido.'});
-  try{const r=await pool.query('DELETE FROM lembrete WHERE id_usuario=$1 AND id_lembrete=$2 RETURNING id_lembrete',
-    [res.locals.idUsuario,id]);if(!r.rowCount)return res.status(404).json({mensagem:'Lembrete não encontrado.'});res.json({mensagem:'Lembrete excluído.'});
-  }catch(e){console.error('DELETE lembrete',e);res.status(500).json({mensagem:'Erro ao excluir lembrete.'});}
+
+router.delete(['/compromissos/:id', '/agenda/:id', '/lembretes/:id'], async (req,res) => {
+  const id = idValido(req.params.id);
+  if (!id) return res.status(400).json({mensagem:'Compromisso inválido.'});
+  try {
+    const r = await pool.query(`DELETE FROM lembrete WHERE id_usuario=$1 AND id_lembrete=$2 RETURNING id_lembrete`,
+      [res.locals.idUsuario,id]);
+    if (!r.rowCount) return res.status(404).json({mensagem:'Compromisso não encontrado.'});
+    return res.json({mensagem:'Compromisso excluído.'});
+  } catch(e) {console.error('DELETE compromisso',e);return res.status(500).json({mensagem:'Erro ao excluir compromisso.'});}
 });
 
 // Medicamentos, por usuário e pet.

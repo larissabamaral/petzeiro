@@ -4,7 +4,7 @@ import {Pressable,StyleSheet,Text,View} from 'react-native';
 import {cor} from '../components/PetUI';
 import {dataLocalISO,isoParaBR} from '../utils/datas';
 import {requisicao,type Pet} from '../utils/requisicoes';
-import {compararDataHora,proximosDaAgenda,type ItemAgenda} from '../utils/agenda';
+import type {Compromisso} from '../utils/compromissos';
 export type PetDashboard=Pet;
 type Proximo={titulo:string;subtitulo:string;icone:'calendar-outline'|'medkit-outline'|'medical-outline'|'notifications-outline'};
 type Props={pet:Pet;usuarioNome:string;apiUrl:string;token:string;onVerPerfil?:()=>void;onAbrirVacinas?:()=>void;onAbrirMedicamentos?:()=>void;onAbrirAgenda?:()=>void;onTrocarPet?:()=>void};
@@ -16,21 +16,25 @@ export default function DashboardScreen({pet,usuarioNome,apiUrl,token,onVerPerfi
   void Promise.allSettled([
    requisicao<{vacinas:{id_vacina:number;nome_vacina:string;data_proxima_dose:string|null}[]}>(apiUrl,token,`/pets/${pet.id_pet}/vacinas`),
    requisicao<{medicamentos:{id_pet:number}[]}>(apiUrl,token,'/recursos/medicamentos'),
-   requisicao<{eventos:ItemAgenda[]}>(apiUrl,token,'/recursos/agenda'),
+   requisicao<{compromissos:Compromisso[]}>(apiUrl,token,'/recursos/compromissos'),
   ]).then(rs=>{if(!ativo)return;
     const v=rs[0].status==='fulfilled'?rs[0].value.vacinas:null,
       m=rs[1].status==='fulfilled'?rs[1].value.medicamentos.filter(x=>x.id_pet===pet.id_pet):null,
-      a=rs[2].status==='fulfilled'?rs[2].value.eventos.filter(x=>x.id_pet===pet.id_pet):null;
-    setNum({vacinas:v?.length??null,medicamentos:m?.length??null,consultas:a?.filter(x=>x.origem==='agenda'&&x.tipo_evento.toLowerCase().includes('consulta')).length??null});
+      a=rs[2].status==='fulfilled'?rs[2].value.compromissos.filter(x=>x.id_pet===pet.id_pet):null;
+    setNum({vacinas:v?.length??null,medicamentos:m?.length??null,consultas:a?.filter(x=>x.tipo_lembrete.toLowerCase().includes('consulta')).length??null});
     const proximos: {titulo:string;subtitulo:string;icone:Proximo['icone'];data:string;hora:string}[]=[];
-    proximosDaAgenda(a??[],pet.id_pet,agora).forEach(x=>proximos.push({
-      titulo:x.origem==='lembrete'?`Lembrete - ${x.titulo}`:x.titulo,
-      subtitulo:`${isoParaBR(x.data)} • ${x.hora}`,
-      icone:x.origem==='lembrete'?'notifications-outline':x.tipo_evento.toLowerCase().includes('consulta')?'calendar-outline':'medkit-outline',
-      data:x.data,hora:x.hora,
+    // Um único cadastro: todos os compromissos vêm da tabela lembrete.
+    const horaAtual = `${String(agora.getHours()).padStart(2,'0')}:${String(agora.getMinutes()).padStart(2,'0')}`;
+    a?.filter(x => x.status !== 'concluido' &&
+      (x.data > today || (x.data === today && x.hora >= horaAtual))
+    ).forEach(x => proximos.push({
+      titulo: x.titulo,
+      subtitulo: `${isoParaBR(x.data)} • ${x.hora}`,
+      icone: x.tipo_lembrete.toLowerCase().includes('consulta') ? 'calendar-outline' : 'medkit-outline',
+      data: x.data, hora: x.hora,
     }));
     v?.filter(x=>x.data_proxima_dose&&x.data_proxima_dose>=today).forEach(x=>proximos.push({titulo:`Vacina - ${x.nome_vacina}`,subtitulo:`Próxima dose: ${isoParaBR(x.data_proxima_dose)}`,icone:'medical-outline',data:x.data_proxima_dose!,hora:'23:59'}));
-    proximos.sort(compararDataHora);setEventos(proximos.slice(0,5));
+    proximos.sort((x,y)=>x.data.localeCompare(y.data)||x.hora.localeCompare(y.hora));setEventos(proximos.slice(0,5));
   });return()=>{ativo=false;};
  },[pet.id_pet,apiUrl,token]);
  const cards=[{titulo:'Vacinas',icone:'bandage-outline',valor:num.vacinas,onPress:onAbrirVacinas},
