@@ -6,6 +6,7 @@ import DashboardScreen from './DashboardScreen';
 import VacinasScreen from './VacinasScreen';
 import PetDetalhesScreen from './PetDetalhesScreen';
 import AgendaScreen from './AgendaScreen';
+import SaudeScreen from './SaudeScreen';
 import MedicamentosScreen from './MedicamentosScreen';
 import TratamentosScreen from './TratamentosScreen';
 import MaisScreen from './MaisScreen';
@@ -38,7 +39,8 @@ type Props = {
   onSair: () => void | Promise<void>;
 };
 
-type Aba = 'lista' | 'dashboard' | 'vacinas' | 'cadastro' | 'mais' | 'perfil' | 'agenda' | 'medicamentos' | 'tratamentos' | 'veterinarios' | 'validacao' | 'solicitacoes';
+type AbaSaude = 'vacinas' | 'medicamentos' | 'tratamentos';
+type Aba = 'lista' | 'dashboard' | 'cadastro' | 'mais' | 'perfil' | 'agenda' | 'saude' | 'veterinarios' | 'validacao' | 'solicitacoes' | AbaSaude;
 const lilas = '#7566AF';
 const lilasClaro = '#F1EDFA';
 const texto = '#1C2340';
@@ -49,6 +51,7 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
   const [criarRapido,setCriarRapido] = useState(0);
   const [vacinaValidar,setVacinaValidar] = useState<VacinaValidar|null>(null);
   const [mostrarNavVacinas, setMostrarNavVacinas] = useState(true);
+  const [retornarParaSaude, setRetornarParaSaude] = useState(false);
   const [pets, setPets] = useState<Pet[]>([]);
   const [selecionado, setSelecionado] = useState<number | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -189,6 +192,19 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
     }
   }
 
+  function abrirCuidado(destino: AbaSaude, pelaSaude = false) {
+    if (destino === 'vacinas' && !petSelecionado) {
+      mudarAba('lista');
+      setAviso('Selecione um animal em Meus pets para acessar as vacinas.');
+      return;
+    }
+    setRetornarParaSaude(pelaSaude);
+    if (destino === 'vacinas') setMostrarNavVacinas(true);
+    mudarAba(destino);
+  }
+
+  const saudeAtiva = aba === 'saude' || aba === 'vacinas' || aba === 'medicamentos' || aba === 'tratamentos';
+
   return (
     <KeyboardAvoidingView style={styles.tela} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <StatusBar style="dark" />
@@ -251,8 +267,8 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
             apiUrl={apiUrl}
             token={token}
             onVerPerfil={() => mudarAba('perfil')}
-            onAbrirVacinas={() => mudarAba('vacinas')}
-            onAbrirMedicamentos={() => mudarAba('medicamentos')}
+            onAbrirVacinas={() => abrirCuidado('vacinas')}
+            onAbrirMedicamentos={() => abrirCuidado('medicamentos')}
             onAbrirAgenda={() => mudarAba('agenda')}
             onTrocarPet={() => mudarAba('lista')}
           />
@@ -262,7 +278,7 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
             nomePet={petSelecionado.nome}
             token={token}
             apiUrl={apiUrl}
-            onVoltar={() => mudarAba('dashboard')}
+            onVoltar={() => mudarAba(retornarParaSaude ? 'saude' : 'dashboard')}
             onMostrarNavegacao={setMostrarNavVacinas}
             onValidacao={(vacina) => {setVacinaValidar(vacina);mudarAba('validacao');}}
           />
@@ -271,18 +287,24 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
             pet={petSelecionado} token={token} apiUrl={apiUrl}
             onVoltar={() => mudarAba('dashboard')}
             onAtualizado={(atualizado) => setPets(atual => atual.map(p => p.id_pet === atualizado.id_pet ? atualizado : p))}
-            onAbrirVacinas={() => mudarAba('vacinas')}
-            onAbrirMedicamentos={() => mudarAba('medicamentos')}
-            onAbrirTratamentos={() => mudarAba('tratamentos')}
+            onAbrirVacinas={() => abrirCuidado('vacinas')}
+            onAbrirMedicamentos={() => abrirCuidado('medicamentos')}
+            onAbrirTratamentos={() => abrirCuidado('tratamentos')}
           />
         ) : aba === 'agenda' ? (
           <AgendaScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}
             pets={pets} petInicial={petSelecionado?.id_pet} abrirNovo={criarRapido}/>
+        ) : aba === 'saude' ? (
+          <SaudeScreen nomePet={petSelecionado?.nome}
+            onVoltar={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}
+            onAbrirVacinas={() => abrirCuidado('vacinas', true)}
+            onAbrirMedicamentos={() => abrirCuidado('medicamentos', true)}
+            onAbrirTratamentos={() => abrirCuidado('tratamentos', true)}/>
         ) : aba === 'medicamentos' ? (
-          <MedicamentosScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}
+          <MedicamentosScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba(retornarParaSaude ? 'saude' : petSelecionado ? 'dashboard' : 'lista')}
             pets={pets} petInicial={petSelecionado?.id_pet} abrirNovo={criarRapido}/>
         ) : aba === 'tratamentos' ? (
-          <TratamentosScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba('mais')} pets={pets} petInicial={petSelecionado?.id_pet}/>
+          <TratamentosScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba(retornarParaSaude ? 'saude' : 'mais')} pets={pets} petInicial={petSelecionado?.id_pet}/>
         ) : aba === 'veterinarios' ? (
           <VeterinariosScreen token={token} apiUrl={apiUrl} onVoltar={() => mudarAba('mais')}
             onAbrirSolicitacoes={() => mudarAba('solicitacoes')}/>
@@ -333,27 +355,37 @@ export default function MeusPetsScreen({ token, apiUrl, usuarioNome, onSair }: P
             onVoltar={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}
             onMeusPets={() => mudarAba('lista')}
             onVeterinarios={() => mudarAba('veterinarios')}
-            onTratamentos={() => mudarAba('tratamentos')}
-            onMedicamentos={() => mudarAba('medicamentos')}/>
+            onTratamentos={() => abrirCuidado('tratamentos')}
+            onMedicamentos={() => abrirCuidado('medicamentos')}/>
         )}
       </ScrollView>
 
-      {(aba !== 'vacinas' || mostrarNavVacinas) && !['perfil','validacao','solicitacoes','veterinarios','tratamentos'].includes(aba) && (
-      <View style={styles.navegacao}>
-        <Pressable style={styles.navItem} onPress={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}>
+      {(aba !== 'vacinas' || mostrarNavVacinas) && !['perfil','validacao','solicitacoes','veterinarios'].includes(aba) && (
+      <View style={styles.navegacao} testID="navegacao-inferior">
+        <Pressable style={styles.navItem} accessibilityRole="button" accessibilityLabel="Início"
+          aria-selected={aba === 'lista' || aba === 'dashboard'} onPress={() => mudarAba(petSelecionado ? 'dashboard' : 'lista')}>
           <Ionicons name="home" size={22} color={aba === 'lista' || aba === 'dashboard' ? lilas : cinza} />
           <Text style={[styles.navTexto, (aba === 'lista' || aba === 'dashboard') && styles.navAtivo]}>Início</Text>
         </Pressable>
-        <Pressable style={styles.navItem} onPress={() => mudarAba('agenda')}>
+        <Pressable style={styles.navItem} accessibilityRole="button" accessibilityLabel="Agenda"
+          aria-selected={aba === 'agenda'} onPress={() => mudarAba('agenda')}>
           <Ionicons name="calendar-outline" size={22} color={aba === 'agenda' ? lilas : cinza} />
           <Text style={[styles.navTexto,aba === 'agenda' && styles.navAtivo]}>Agenda</Text>
         </Pressable>
-        <Pressable style={styles.navMais} accessibilityLabel={aba === 'agenda' ? 'Adicionar à agenda' : aba === 'medicamentos' ? 'Adicionar medicamento' : 'Adicionar pet'} onPress={adicionarRapido}>
-          <Ionicons name="add" size={28} color="#FFFFFF" />
+        <View style={styles.navItem}>
+          <Pressable style={styles.navMais} accessibilityRole="button" accessibilityLabel={aba === 'agenda' ? 'Adicionar à agenda' : aba === 'medicamentos' ? 'Adicionar medicamento' : 'Adicionar pet'} onPress={adicionarRapido}>
+            <Ionicons name="add" size={28} color="#FFFFFF" />
+          </Pressable>
+        </View>
+        <Pressable style={styles.navItem} accessibilityRole="button" accessibilityLabel="Saúde"
+          aria-selected={saudeAtiva} onPress={() => mudarAba('saude')}>
+          <Ionicons name="heart-outline" size={22} color={saudeAtiva ? lilas : cinza} />
+          <Text style={[styles.navTexto, saudeAtiva && styles.navAtivo]}>Saúde</Text>
         </Pressable>
-        <Pressable style={styles.navItem} onPress={() => mudarAba('mais')}>
-          <Ionicons name="menu-outline" size={22} color={['mais','medicamentos'].includes(aba) ? lilas : cinza} />
-          <Text style={[styles.navTexto, ['mais','medicamentos'].includes(aba) && styles.navAtivo]}>Mais</Text>
+        <Pressable style={styles.navItem} accessibilityRole="button" accessibilityLabel="Mais"
+          aria-selected={aba === 'mais'} onPress={() => mudarAba('mais')}>
+          <Ionicons name="menu-outline" size={22} color={aba === 'mais' ? lilas : cinza} />
+          <Text style={[styles.navTexto, aba === 'mais' && styles.navAtivo]}>Mais</Text>
         </Pressable>
       </View>
       )}
@@ -396,8 +428,8 @@ const styles = StyleSheet.create({
   opcaoTextoAtivo: { fontWeight: '700', color: lilas },
   dica: { backgroundColor: lilasClaro, borderRadius: 12, padding: 14, marginTop: 18 },
   dicaTexto: { color: cinza, fontSize: 12, lineHeight: 18 },
-  navegacao: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', borderTopColor: '#EAE6F0', borderTopWidth: 1, backgroundColor: '#FFFFFF', paddingVertical: 10, paddingBottom: Platform.OS === 'ios' ? 25 : 12 },
-  navItem: { alignItems: 'center', justifyContent: 'center', minWidth: 48, gap: 5 },
+  navegacao: { flexDirection: 'row', alignItems: 'center', borderTopColor: '#EAE6F0', borderTopWidth: 1, backgroundColor: '#FFFFFF', paddingVertical: 10, paddingBottom: Platform.OS === 'ios' ? 25 : 12 },
+  navItem: { flex: 1, flexBasis: 0, minWidth: 0, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 5 },
   navTexto: { fontSize: 11, color: cinza },
   navAtivo: { color: lilas, fontWeight: '700' },
   navMais: { width: 48, height: 48, borderRadius: 24, backgroundColor: lilas, justifyContent: 'center', alignItems: 'center', marginTop: -18 },

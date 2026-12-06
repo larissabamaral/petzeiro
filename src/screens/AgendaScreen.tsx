@@ -62,7 +62,7 @@ export default function AgendaScreen({token,apiUrl,onVoltar,pets,petInicial,abri
         {method:editando?'PUT':'POST',body:corpo});
       setPagina('calendario');setEditando(null);setSelecionado(corpo.data);
       const [y,m]=corpo.data.split('-').map(Number);setBase(new Date(y,m-1,1));
-      await carregar();setAviso('Compromisso salvo! Também aparece em Lembretes.');
+      await carregar();setAviso('Compromisso salvo na Agenda!');
     }catch(e){setErro(e instanceof Error?e.message:'Erro ao salvar compromisso.');}
     finally{setSalvando(false);}
   }
@@ -71,14 +71,14 @@ export default function AgendaScreen({token,apiUrl,onVoltar,pets,petInicial,abri
     try{
       await requisicao(apiUrl,token,`/recursos/compromissos/${e.id_compromisso}`,
         {method:'PATCH',body:{status:e.status==='concluido'?'pendente':'concluido'}});
-      await carregar();setAviso('Status atualizado nas duas telas.');
+      await carregar();setAviso('Status atualizado na Agenda.');
     }catch(falha){setErro(falha instanceof Error?falha.message:'Erro ao mudar status.');}
   }
   async function excluir(id:number){
     setErro('');
     try{
       await requisicao(apiUrl,token,`/recursos/compromissos/${id}`,{method:'DELETE'});
-      setConfirmando(null);await carregar();setAviso('Compromisso excluído da Agenda e dos Lembretes.');
+      setConfirmando(null);await carregar();setAviso('Compromisso excluído da Agenda.');
     }catch(e){setErro(e instanceof Error?e.message:'Erro ao excluir compromisso.');}
   }
   return <View>
@@ -127,7 +127,7 @@ export default function AgendaScreen({token,apiUrl,onVoltar,pets,petInicial,abri
             <Pressable onPress={()=>setConfirmando(e.id_compromisso)}><Text style={{color:cor.erro,fontSize:12}}>Excluir</Text></Pressable>
           </View>
           {confirmando===e.id_compromisso&&<View style={{backgroundColor:cor.suave,borderRadius:9,padding:10,marginTop:10}}>
-            <Text style={{fontSize:12,color:cor.texto}}>Excluir este compromisso das duas telas?</Text>
+            <Text style={{fontSize:12,color:cor.texto}}>Excluir este compromisso da Agenda?</Text>
             <View style={{flexDirection:'row',gap:22,marginTop:9}}>
               <Pressable onPress={()=>setConfirmando(null)}><Text style={{color:cor.roxo}}>Cancelar</Text></Pressable>
               <Pressable onPress={()=>void excluir(e.id_compromisso)}><Text style={{color:cor.erro,fontWeight:'700'}}>Excluir</Text></Pressable>

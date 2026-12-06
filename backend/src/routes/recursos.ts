@@ -10,6 +10,7 @@ const idValido = (v: unknown): number | null => {
 const dataValida = (v: unknown): v is string => {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
   const [y,m,d] = v.split('-').map(Number);
+  if (y === undefined || m === undefined || d === undefined) return false;
   const dt = new Date(Date.UTC(y,m-1,d));
   return y >= 1900 && y <= 9999 && dt.getUTCFullYear() === y && dt.getUTCMonth()+1 === m && dt.getUTCDate() === d;
 };
@@ -22,7 +23,7 @@ const temPet = async (idUsuario: number, idPet: number) => {
   return !!r.rowCount;
 };
 
-// Compromissos: uma fonte única para as duas telas (Agenda e Lembretes).
+// Compromissos e lembretes são gerenciados em uma única Agenda.
 // A migração 02_unificar_agenda_lembretes.sql copia registros da tabela agenda
 // para lembrete, sem apagar os originais. A partir desta versão, toda escrita
 // vai para lembrete, inclusive pelas rotas antigas /agenda e /lembretes.
